@@ -429,3 +429,27 @@ For an advisory device tool, "run everything" is too expensive on emulators. The
 - No empirical study was found measuring false-negative rates of capped screen selection, or of smoke-set fallbacks, for mobile apps.
 - No numbers were found on per-screen coverage overhead on Android emulators (JaCoCo on-device) for building a coverage map.
 - The right budget size (N screens) and the cost per screen on GitHub-hosted Linux emulator runners are not covered in this file.
+
+## 7. The selection layer as built (items 22 to 25, 2026-12-04)
+
+Measured on the dogfood app (`bwhtech/helpdesk_mobile`) with the S3 inputs.
+
+- **Classifier (D37).** Path rules alone settle the S3 set: #95, #99, #100 code; #92 code plus an
+  ignored test; #115 (one `build.gradle.kts`) global; a `ui/theme/Color.kt` edit global; #113
+  (README) ignored. A Compose theme is Kotlin, so only a path rule catches it.
+- **Registry (D38).** Read from source text in 0.08s. At `629bb9c` it equals S3's hand registry:
+  nine screens, container `main` (its entry calls `BottomNavGraph`), two nav graphs. Routes needed
+  three resolutions: string templates (`"${BottomNavScreen.Tickets.route}?preset={preset}"`),
+  `data object` constructor arguments (`route = "dashboard"`) and positional ones
+  (`Screen("login")`). Bytecode would have shown getter calls instead of the strings.
+- **Analyzer (D39).** `java Dump.java` over one classes directory with ClassGraph 4.8.196: about
+  0.65s per PR including JVM start; the four PRs give S3's dispatch screens, hops and chains.
+  Compiling the dogfood classes alone (`:app:compileDebugKotlin`, `--no-daemon`) took 21 to 23s.
+- **Selection (D41).** `twinrun build` on #99 wrote `selection.json` with its five screens at hop
+  0 in 91s (two `assembleDebug` runs); the Gradle-only #115 gave the smoke set. With no `smoke`
+  list the default is the first eight configured screens, close to everything on this app; an app
+  wants `smoke` set to one screen per top-level destination.
+- **Open.** Resource keys referenced only from XML (`@string/x` in a layout or theme) reach no
+  Kotlin file, so they fall to the smoke set; translation-only changes need a locale switch
+  (section 3); a config screen id must equal its registry id, which for an activity app is the
+  snake-cased class name.
