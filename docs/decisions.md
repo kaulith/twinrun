@@ -416,3 +416,20 @@ dependency (Apache-2.0, 181 packages, all permissive, 69 MB) so `npm ci` pins it
 it has no release binaries. Refines D20.
 Reverse if: typical documents need examples kept over generated values (then static mode), or
 Prism's security check (401 with no credential) blocks apps whose sign in is skipped in spec mode.
+
+**D41. Selection runs in Workflow A inside the head build's worktree and hands `selection.json`
+to the drive: the `twinrun: all` label (`--all`) takes every configured screen past the cap; any
+global file, or code that reaches no configured screen, puts config `smoke` first (default: the
+first `caps.screens` screens); graph hits follow by hop, then config order; past `caps.screens`
+they are skipped with the reason; a reached screen missing from the config is skipped too.
+Without `build.classes` every configured screen runs, saying so.** Item 25 (2026-12-04). Only
+Workflow A has the PR's source and classes; the drive job reads the default branch (D30), so it
+checks every selected id against its own config and renders each evidence string in a code span,
+since a fork's file names reach it. A changed resource starts the walk from the Kotlin and Java
+files naming its key (`R.<type>.<key>`; `values` keys from the diff's changed lines). Code that
+reaches nothing still drives the smoke set: #92 shows a no-screen change can carry a backend miss
+(S3). On the dogfood with S3's nine screens: #99 selects its five screens at hop 0 through
+`twinrun build` (91s, both worktrees removed); #115 (Gradle only) selects the smoke set. Refines
+D10 and D12.
+Reverse if: smoke runs dominate typical PRs (unknown types or unreached code), or a label is not
+a good enough opt-in for a full run; then a per-run budget instead of the cap.
