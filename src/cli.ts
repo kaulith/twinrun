@@ -92,7 +92,13 @@ try {
   } else if (command === "build" && base && head && out) {
     const config = readConfig();
     const commits = { base: commit("--base", base), head: commit("--head", head) };
-    await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).apks(commits, out);
+    const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
+    if (await builder.changesApp(commits, config.ignore)) {
+      await builder.apks(commits, out);
+    } else {
+      mkdirSync(out, { recursive: true });
+      writeFileSync(join(out, "result.json"), JSON.stringify({ base: { commit: commits.base }, head: { commit: commits.head }, unaffected: true }, null, 2));
+    }
     console.log(JSON.stringify(commits, null, 2));
   } else if (command === "drive" && serial && ca && builds && out) {
     new X509Certificate(readFileSync(ca));
@@ -118,10 +124,10 @@ try {
     if (result.head.commit !== head) throw new Error(`result.json head.commit ${result.head.commit}, expected ${head}`);
     const github = new GitHub(repo, token);
     const pr = await github.pullRequestAt(branch, head);
-    const crops = "inconclusive" in result ? [] : result.screens.flatMap((screen) => (screen.changed ? [screen.crop] : []));
+    const crops = "screens" in result ? result.screens.flatMap((screen) => (screen.changed ? [screen.crop] : [])) : [];
     const urls = await github.uploadCrops(Object.fromEntries(crops.map((crop) => [crop, readFileSync(join(out, crop))])));
     const body = renderReport(result, (crop) => urls[crop]);
-    console.log(JSON.stringify({ comment: await github.upsertComment(pr, body) }, null, 2));
+    console.log(JSON.stringify({ comment: (await github.upsertComment(pr, body, "unaffected" in result)) ?? null }, null, 2));
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
   } else {
     throw new Error(usage);

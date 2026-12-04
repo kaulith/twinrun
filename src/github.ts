@@ -33,7 +33,7 @@ export class GitHub {
     return matching[0].number;
   }
 
-  async upsertComment(pr: number, body: string): Promise<string> {
+  async upsertComment(pr: number, body: string, existingOnly = false): Promise<string | undefined> {
     const text = `${marker}\n${body}`;
     for (let page = 1; ; page++) {
       const comments = (await this.api("GET", `issues/${pr}/comments?per_page=${pageSize}&page=${page}`)) as { id: number; body?: string; user: { type: string } | null }[];
@@ -41,6 +41,7 @@ export class GitHub {
       if (sticky) return ((await this.api("PATCH", `issues/comments/${sticky.id}`, { body: text })) as { html_url: string }).html_url;
       if (comments.length < pageSize) break;
     }
+    if (existingOnly) return undefined;
     return ((await this.api("POST", `issues/${pr}/comments`, { body: text })) as { html_url: string }).html_url;
   }
 

@@ -12,13 +12,14 @@ export interface Config {
   app: { id: string };
   build: { command: string; apk: string };
   backend: { hosts: string[]; har?: string };
+  ignore: string[];
   signIn?: string;
   screens: Screen[];
   caps: { screens: number; agentSteps: number; timeoutMinutes: number };
 }
 
 export function parseConfig(source: string): Config {
-  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "caps"]);
+  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "caps", "ignore"]);
   const app = mapping(root.app, "app", ["id"]);
   const build = mapping(root.build, "build", ["command", "apk"]);
   const backend = mapping(root.backend, "backend", ["hosts", "har"]);
@@ -33,6 +34,7 @@ export function parseConfig(source: string): Config {
       hosts: list(backend.hosts, "backend.hosts").map((host, i) => nonEmpty(host, `backend.hosts[${i}]`)),
       ...(backend.har === undefined ? {} : { har: nonEmpty(backend.har, "backend.har") }),
     },
+    ignore: root.ignore === undefined ? [] : list(root.ignore, "ignore").map((path, i) => nonEmpty(path, `ignore[${i}]`)),
     ...(root.signIn === undefined ? {} : { signIn: nonEmpty(root.signIn, "signIn") }),
     screens,
     caps: {
