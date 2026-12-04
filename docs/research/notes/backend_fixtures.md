@@ -253,3 +253,19 @@ ticket_detail by deep link, leaderboard.
   pass to a drive, about a minute here; D12's 20 minutes is not at risk.
 - Not covered: OAuth sign in (still API key), a backend down during recording, a head-only write
   (404 with a miss line, as today), and a head GET whose live answer differs between runs.
+
+## 9. Item 17: derived scenarios at serve time (2026-12-04)
+
+- D21 applies a scenario after sign in, so the replay addon needs a switch it can take mid run.
+  mitmdump has no runtime option API without its web UI; a request through the proxy to the
+  reserved host `twinrun.invalid` (RFC 2606, never resolves) reaches the addon's `request` hook
+  first, so `GET http://twinrun.invalid/scenario/<name>` sets it: 204 for a known name, 400 and no
+  change otherwise, never a miss line. Anything that can reach the proxy, curl or node's plain
+  `http` with an absolute URL, can send it; no dependency.
+- Only declared backend responses are rewritten. `empty`: every JSON array becomes `[]`, objects
+  keep their keys. `long-text`: a string with a space inside, not a date (`YYYY-MM-DD HH:MM`) and
+  not a URL, is repeated five times; `Open` and `0253` stay, so enums and ids still decode.
+  `error`: 500 with no body. A non-JSON body is served as recorded.
+- Through mitmdump with `spikes/s1/dashboard.har` and curl: the ticket list served `{"data":[...]}`,
+  then `{"data": []}`, then subjects five times over, then 500; `nope` got 400 and left `error`
+  on; no miss lines.

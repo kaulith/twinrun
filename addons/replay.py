@@ -1,12 +1,19 @@
 import json
+import re
 from collections.abc import Sequence
 
 from mitmproxy import ctx, http, io
 
 
+SCENARIOS = ("default", "empty", "long-text", "error")
+CONTROL_HOST = "twinrun.invalid"
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}")
+
+
 class Replay:
     def __init__(self) -> None:
         self.recordings: dict[tuple[str, str, bytes], list[http.Response]] = {}
+        self.scenario = "default"
 
     def load(self, loader) -> None:
         loader.add_option("har", str, "", "HAR file to replay")
@@ -20,14 +27,52 @@ class Replay:
                 self.recordings.setdefault(key(flow.request), []).append(flow.response)
 
     def request(self, flow: http.HTTPFlow) -> None:
+        if flow.request.pretty_host == CONTROL_HOST:
+            name = flow.request.path.removeprefix("/scenario/")
+            if name in SCENARIOS:
+                self.scenario = name
+            flow.response = http.Response.make(204 if name in SCENARIOS else 400)
+            return
         recorded = self.recordings.get(key(flow.request))
         if recorded:
-            flow.response = (recorded.pop(0) if len(recorded) > 1 else recorded[0]).copy()
+            response = (recorded.pop(0) if len(recorded) > 1 else recorded[0]).copy()
+            flow.response = derive(response, self.scenario) if flow.request.pretty_host in ctx.options.backend_hosts else response
             return
         flow.response = http.Response.make(404)
         miss = {"method": flow.request.method, "url": flow.request.pretty_url, "backend": flow.request.pretty_host in ctx.options.backend_hosts}
         with open(ctx.options.misses, "a") as misses:
             misses.write(json.dumps(miss) + "\n")
+
+
+def derive(response: http.Response, scenario: str) -> http.Response:
+    if scenario == "error":
+        return http.Response.make(500)
+    if scenario == "default":
+        return response
+    try:
+        body = json.loads(response.get_text(strict=False) or "")
+    except ValueError:
+        return response
+    response.set_text(json.dumps(empty(body) if scenario == "empty" else stretch(body)))
+    return response
+
+
+def empty(value):
+    if isinstance(value, list):
+        return []
+    if isinstance(value, dict):
+        return {name: empty(item) for name, item in value.items()}
+    return value
+
+
+def stretch(value):
+    if isinstance(value, list):
+        return [stretch(item) for item in value]
+    if isinstance(value, dict):
+        return {name: stretch(item) for name, item in value.items()}
+    if isinstance(value, str) and " " in value.strip() and not DATE.match(value) and "://" not in value:
+        return " ".join([value] * 5)
+    return value
 
 
 def key(request: http.Request) -> tuple[str, str, bytes]:
