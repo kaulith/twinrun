@@ -1,9 +1,11 @@
+import type { Crash } from "./device.js";
 import type { Miss } from "./mock.js";
 
 export interface Side {
   commit: string;
   misses: Miss[];
   answeredLive: Miss[];
+  crashes: Crash[];
 }
 
 export type BackendMode = "live" | "fixtures" | "spec" | "models" | "none";
@@ -61,6 +63,12 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   const unchanged = screens.filter((screen) => !screen.changed);
   if (unchanged.length > 0) lines.push("", "## Unchanged", "", ...unchanged.map((screen) => `- ${screen.id}: selected by ${code(screen.evidence)}`));
   if (result.skipped.length > 0) lines.push("", "## Skipped", "", ...result.skipped.map((screen) => `- ${screen.id}: ${code(screen.reason)}`));
+  if (base.crashes.length + head.crashes.length > 0) {
+    lines.push("", "## Crashes and ANRs", "", "Read from the device's event log, by side.", "");
+    for (const [name, side] of [["base", base], ["head", head]] as const) {
+      lines.push(`- ${name}: ${side.crashes.length}`, ...side.crashes.map(({ kind, summary }) => `  - ${kind} \`${summary.replace(/[`\r\n]/g, encodeURIComponent)}\``));
+    }
+  }
   lines.push("", "## Backend", "", modes[result.backend], "", "Requests nothing answered, by side.", "");
   for (const [name, side] of [["base", base], ["head", head]] as const) {
     const backend = side.misses.filter((miss) => miss.backend);
@@ -119,8 +127,17 @@ function commit(value: unknown, at: string): string {
 }
 
 function side(value: unknown, at: string): Side {
-  const { misses, answeredLive } = record(value, at);
-  return { commit: commit(value, at), misses: requests(misses, `${at}.misses`), answeredLive: requests(answeredLive, `${at}.answeredLive`) };
+  const { misses, answeredLive, crashes } = record(value, at);
+  return {
+    commit: commit(value, at),
+    misses: requests(misses, `${at}.misses`),
+    answeredLive: requests(answeredLive, `${at}.answeredLive`),
+    crashes: list(crashes, `${at}.crashes`).map((item, i) => {
+      const { kind, summary } = record(item, `${at}.crashes[${i}]`);
+      if ((kind !== "crash" && kind !== "anr") || typeof summary !== "string" || summary.length > 300) fail(`${at}.crashes[${i}]`, "expected kind crash or anr and a summary of at most 300 characters");
+      return { kind, summary };
+    }),
+  };
 }
 
 function requests(value: unknown, at: string): Miss[] {

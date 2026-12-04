@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { countModels, readBuilds, type Commits } from "./build.js";
 import { compare } from "./compare.js";
 import type { Config } from "./config.js";
-import { Device } from "./device.js";
+import { Device, type Crash } from "./device.js";
 import { Driver } from "./driver.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock, type Backend, type Miss } from "./mock.js";
@@ -35,32 +35,39 @@ export async function drive(options: DriveOptions): Promise<ComparedRun> {
     return result;
   } catch (error) {
     if (error instanceof Inconclusive) {
-      const reason = options.secrets.reduce((message, secret) => message.replaceAll(secret, "***"), error.message);
+      const reason = redact(error.message, options.secrets);
       await save({ base: { commit: commits.base }, head: { commit: commits.head }, inconclusive: reason.slice(0, reasonLimit) });
     }
     throw error;
   }
 }
 
-async function compareSides({ config: configured, serial, ca, builds, out, live }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
+async function compareSides({ config: configured, serial, ca, builds, out, live, secrets }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
   const config = { ...configured, screens: selection.screens.map(({ id }) => configured.screens.find((screen) => screen.id === id)!) };
   const device = new Device(serial);
   const fingerprint = await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
+  const crashes = async () => (await device.crashes(config.app.id)).map((crash) => ({ ...crash, summary: redact(crash.summary, secrets) }));
   const capture = async (mock: Mock, side: "base" | "head", dir: string) => {
     const screenshots: string[] = [];
     try {
+      await device.clearCrashes();
       await device.installClean(config.app.id, join(builds, `${side}.apk`));
       if (config.signIn) await driver.signIn(config.signIn);
       await mkdir(dir, { recursive: true });
       for (const screen of config.screens) screenshots.push(await driver.capture(screen, dir));
     } catch (error) {
       await mock.stop();
+      const stopped = await crashes();
+      if (error instanceof Inconclusive && stopped.length > 0) {
+        throw new Inconclusive(`${side}: the app stopped: ${stopped.map(({ kind, summary }) => `${kind} ${summary}`).join("; ")}; ${error.message}`);
+      }
       throw error;
     }
     const traffic = await mock.stop();
+    const stopped = await crashes();
     await device.check(fingerprint);
-    return { screenshots, ...traffic };
+    return { screenshots, ...traffic, crashes: stopped };
   };
   const scratch = await mkdtemp(join(tmpdir(), "twinrun-recording-"));
   try {
@@ -82,6 +89,7 @@ interface Captured {
   screenshots: string[];
   misses: Miss[];
   answeredLive: Miss[];
+  crashes: Crash[];
 }
 
 async function compareScreens(selection: Selection, before: Captured, after: Captured, out: string, commits: Commits): Promise<Omit<ComparedRun, "backend" | "skipped">> {
@@ -98,8 +106,12 @@ async function compareScreens(selection: Selection, before: Captured, after: Cap
     }
   }
   return {
-    base: { commit: commits.base, misses: before.misses, answeredLive: before.answeredLive },
-    head: { commit: commits.head, misses: after.misses, answeredLive: after.answeredLive },
+    base: { commit: commits.base, misses: before.misses, answeredLive: before.answeredLive, crashes: before.crashes },
+    head: { commit: commits.head, misses: after.misses, answeredLive: after.answeredLive, crashes: after.crashes },
     screens,
   };
+}
+
+function redact(text: string, secrets: string[]): string {
+  return secrets.reduce((redacted, secret) => redacted.replaceAll(secret, "***"), text);
 }

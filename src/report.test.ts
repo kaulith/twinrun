@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseResult, renderReport } from "./report.js";
 
-const sideWithoutMisses = { commit: "3bc40b6", misses: [], answeredLive: [] };
+const sideWithoutMisses = { commit: "3bc40b6", misses: [], answeredLive: [], crashes: [] };
 
 test("a changed screen shows its evidence and crop, an unchanged one is listed with its evidence", () => {
   const report = renderReport(
@@ -30,19 +30,20 @@ test("backend misses are listed per side and other hosts only counted", () => {
       { method: "POST", url: "https://firebaseinstallations.googleapis.com/v1/projects/northwind/installations", backend: false },
     ],
     answeredLive: [],
+    crashes: [],
   };
   const report = renderReport({ backend: "fixtures", base: sideWithoutMisses, head, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: false }], skipped: [] }, (crop) => crop);
   assert.match(report, /- base: 0 to the backend, 0 to other hosts\n- head: 1 to the backend, 1 to other hosts\n {2}- `GET https:\/\/api\.northwind\.example\.com\/orders\/1042\/notes`\n$/);
 });
 
 test("a miss URL with a newline stays inside its code span", () => {
-  const head = { commit: "3391968", misses: [{ method: "GET", url: "https://api.northwind.example.com/orders\n# Approved", backend: true }], answeredLive: [] };
+  const head = { commit: "3391968", misses: [{ method: "GET", url: "https://api.northwind.example.com/orders\n# Approved", backend: true }], answeredLive: [], crashes: [] };
   const report = renderReport({ backend: "fixtures", base: sideWithoutMisses, head, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: false }], skipped: [] }, (crop) => crop);
   assert.match(report, /- `GET https:\/\/api\.northwind\.example\.com\/orders%0A#%20Approved`\n$/);
 });
 
 test("a result whose crop lies outside crops/<id>.png fails", () => {
-  const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174", misses: [], answeredLive: [] };
+  const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174", misses: [], answeredLive: [], crashes: [] };
   const result = { backend: "fixtures", base: side, head: side, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true, pixels: 1204, crop: "../.github/workflows/orders.png" }], skipped: [] };
   assert.throws(() => parseResult(JSON.stringify(result)), {
     message: "result.json screens[0]: expected changed false alone, or changed true with whole pixels above 0 and crop crops/orders.png",
@@ -75,4 +76,10 @@ test("a live run names its mode and lists what head had answered live", () => {
 test("a skipped screen is listed with its reason in a code span", () => {
   const report = renderReport({ backend: "none", base: sideWithoutMisses, head: sideWithoutMisses, screens: [], skipped: [{ id: "invoices", reason: "over the cap of 8: `x`" }] }, (crop) => crop);
   assert.match(report, /## Skipped\n\n- invoices: `over the cap of 8: %60x%60`\n/);
+});
+
+test("a crash on head is listed under its side", () => {
+  const head = { ...sideWithoutMisses, crashes: [{ kind: "crash" as const, summary: "java.lang.IllegalStateException: Order 1042 has no lines (OrdersActivity.java:27)" }] };
+  const report = renderReport({ backend: "none", base: sideWithoutMisses, head, screens: [], skipped: [] }, (crop) => crop);
+  assert.match(report, /## Crashes and ANRs\n\nRead from the device's event log, by side\.\n\n- base: 0\n- head: 1\n {2}- crash `java\.lang\.IllegalStateException: Order 1042 has no lines \(OrdersActivity\.java:27\)`\n/);
 });

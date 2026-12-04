@@ -55,6 +55,13 @@ const demoSettings = ["sysui_demo_allowed", "sysui_tuner_demo_on"];
 
 export const demoClock = "12:00";
 
+export interface Crash {
+  kind: "crash" | "anr";
+  summary: string;
+}
+
+const summaryLimit = 300;
+
 const demoReceivers = ["clock", "battery", "network", "notifications"];
 
 const demoCommands = [
@@ -118,6 +125,14 @@ export class Device {
     return this.useProxy(":0");
   }
 
+  async clearCrashes(): Promise<void> {
+    await this.adb("logcat", "-c", "-b", "events");
+  }
+
+  async crashes(appId: string): Promise<Crash[]> {
+    return parseCrashes(await this.adb("logcat", "-d", "-b", "events", "-s", "am_crash", "am_anr"), appId);
+  }
+
   async installClean(appId: string, apk: string): Promise<void> {
     if (await this.installed(appId)) await this.adb("uninstall", appId);
     await this.adb("install", "-g", apk);
@@ -175,6 +190,19 @@ export class Device {
   private shell(command: string): Promise<string> {
     return this.adb("shell", command);
   }
+}
+
+export function parseCrashes(events: string, appId: string): Crash[] {
+  return events.split(/\r?\n/).flatMap((line) => {
+    const event = /\b(am_crash|am_anr)\s*: \[(.*)\]$/.exec(line);
+    if (!event) return [];
+    const fields = event[2].split(",");
+    if (fields[2] !== appId && !fields[2]?.startsWith(`${appId}:`)) return [];
+    const summary = event[1] === "am_anr"
+      ? fields.slice(4).join(",").split(" (")[0]
+      : `${fields[4]}: ${fields.slice(5, -3).join(",")} (${fields.at(-3)}:${fields.at(-2)})`;
+    return [{ kind: event[1] === "am_anr" ? "anr" : "crash", summary: summary.slice(0, summaryLimit) }];
+  });
 }
 
 export function demoModeMissing(dump: string): string[] {
