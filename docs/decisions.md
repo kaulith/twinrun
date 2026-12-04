@@ -362,3 +362,15 @@ lets a flow's `env:` block win over the shell, so defaults move into the express
 reasons drop every `MAESTRO_` value before they become public. Refines D20.
 Reverse if: GitHub starts sharing secrets with fork `workflow_run` jobs differently, or Maestro
 changes its precedence so shell values win over `env:`.
+
+**D37. Each changed file is classified by path alone, first match wins: ignored (defaults plus
+config `ignore`), global (build scripts, `gradle/`, manifests, `values*/themes.xml` and
+`styles.xml`, `**/ui/theme/**`), resource (`res/`), code (`.kt`, `.java`); any other type is
+global.** Item 22 (2026-12-04). Unknown types fail toward running more, as Microsoft TIA does
+(`impact_mapping.md`, section 6). A Compose theme lives in Kotlin, so its file needs a path rule;
+`ui/theme` is the Android Studio template's place for it. Other resources stay by key, `colors.xml`
+included, since a key grep reaches the files that use them. Globs follow git's pathspec glob, so
+`ignore` means what it meant under #7. On dogfood: #95, #99, #100 code; #92 code plus an ignored
+test; #115 (Gradle only) global; a `ui/theme/Color.kt` edit global; #113 (README) ignored.
+Reverse if: apps keep their theme outside `ui/theme`, or unknown types make most PRs global; then a
+config list of global paths.
