@@ -325,3 +325,10 @@ ticket_detail by deep link, leaderboard.
   they became the list by deep link and the first ticket in it. On `develop`, fixtures mode 172 s,
   live mode 242 s, both exit 0.
 - twinrun probe PR #9 (no secret): run green, comment says "None: every backend request got 404."
+- CI, after bwhtech/helpdesk_mobile#120 merged (`ad08a77`, pin `28e843c`, secret created from the
+  Keychain): same-repo probe #121 got the comment from drive run 47368290946, "Live: recorded from
+  the backend on base", leaderboard 12,348 pixels (the avatar change), 0 backend misses, no line
+  of that run's log holding the key or secret. Fork probe #122 (from a fork under `kaulith`,
+  deleted after) got "Fixtures: the committed HAR", leaderboard 18,494 pixels. Both closed.
+- Item 17's empty state rechecked on develop `ad08a77`: the ticket list still stays on its
+  skeleton with 0 backend misses; sent to the app-assurance session.
