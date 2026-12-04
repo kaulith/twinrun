@@ -13,8 +13,6 @@ export interface Commits {
   head: string;
 }
 
-const ignoredByDefault = ["**/*.md", "LICENSE", "docs/**", ".github/workflows/**", "**/src/test/**", "**/src/*Test/**"];
-
 const apkLimit = 512 * 2 ** 20;
 const sizeLimits = { "base.apk": apkLimit, "head.apk": apkLimit, "commits.json": 4096 };
 
@@ -33,9 +31,8 @@ export class Builder {
     await writeFile(join(dir, "commits.json"), JSON.stringify(commits, null, 2));
   }
 
-  async changesApp(commits: Commits, ignore: string[]): Promise<boolean> {
-    const excluded = [...ignoredByDefault, ...ignore].map((path) => `:(exclude,glob)${path}`);
-    return (await this.git("diff", "--name-only", commits.base, commits.head, "--", ".", ...excluded)) !== "";
+  async changedFiles(commits: Commits): Promise<string[]> {
+    return (await this.git("diff", "--name-only", "--no-renames", commits.base, commits.head)).split("\n").filter(Boolean);
   }
 
   async apk(commit: string, destination: string): Promise<void> {

@@ -16,6 +16,7 @@ import { Inconclusive } from "./inconclusive.js";
 import { Mock } from "./mock.js";
 import { parseResult, renderReport } from "./report.js";
 import { drive } from "./run.js";
+import { classify } from "./selection.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
@@ -25,6 +26,7 @@ const usage = `usage: twinrun --version
        twinrun mock --serial <serial> --har <har> --backend-host <host>...
        twinrun capture --serial <serial> --screen <id>... --out <dir>   (from the app repo root)
        twinrun compare --base <png> --head <png> --out <png>
+       twinrun classify --base <commit> --head <commit>   (from the app repo root)
        twinrun build --base <commit> --head <commit> --out <dir> [--local-file <path>...]   (from the app repo root)
        twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
        twinrun run --serial <serial> --ca <pem> --base <commit> --head <commit> --out <dir>
@@ -91,11 +93,16 @@ try {
     const comparison = compare(readFileSync(base), readFileSync(head));
     if (comparison.changed) writeFileSync(out, comparison.crop);
     console.log(JSON.stringify({ ...comparison, crop: comparison.changed ? out : undefined }, null, 2));
+  } else if (command === "classify" && base && head) {
+    const config = readConfig();
+    const commits = { base: commit("--base", base), head: commit("--head", head) };
+    const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
+    console.log(JSON.stringify(classify(await builder.changedFiles(commits), config.ignore), null, 2));
   } else if (command === "build" && base && head && out) {
     const config = readConfig();
     const commits = { base: commit("--base", base), head: commit("--head", head) };
     const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
-    if (await builder.changesApp(commits, config.ignore)) {
+    if (classify(await builder.changedFiles(commits), config.ignore).some((file) => file.kind !== "ignored")) {
       await builder.apks(commits, out);
     } else {
       mkdirSync(out, { recursive: true });
