@@ -2,10 +2,11 @@
 import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { once } from "node:events";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize } from "node:path";
 import { parseArgs } from "node:util";
+import { Analyzer } from "./analyzer.js";
 import { Builder } from "./build.js";
 import { compare } from "./compare.js";
 import { parseConfig, type Config } from "./config.js";
@@ -17,7 +18,7 @@ import { Mock } from "./mock.js";
 import { buildRegistry, readSources } from "./registry.js";
 import { parseResult, renderReport } from "./report.js";
 import { drive } from "./run.js";
-import { classify } from "./selection.js";
+import { classify, fileKey, reachedScreens } from "./selection.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
@@ -28,6 +29,7 @@ const usage = `usage: twinrun --version
        twinrun capture --serial <serial> --screen <id>... --out <dir>   (from the app repo root)
        twinrun compare --base <png> --head <png> --out <png>
        twinrun registry   (from the app repo root)
+       twinrun select --base <commit> --head <commit>   (from the app repo root, head built)
        twinrun classify --base <commit> --head <commit>   (from the app repo root)
        twinrun build --base <commit> --head <commit> --out <dir> [--local-file <path>...]   (from the app repo root)
        twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
@@ -58,6 +60,7 @@ try {
     allowPositionals: true,
   });
   const command = positionals.join(" ");
+  const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", "java") : "java";
   const secrets = Object.entries(process.env).flatMap(([name, value]) => (name.startsWith("MAESTRO_") && value ? [value] : []));
   const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false } = values;
   for (const file of localFiles) {
@@ -97,6 +100,14 @@ try {
     console.log(JSON.stringify({ ...comparison, crop: comparison.changed ? out : undefined }, null, 2));
   } else if (command === "registry") {
     console.log(JSON.stringify(buildRegistry(await readSources(process.cwd())), null, 2));
+  } else if (command === "select" && base && head) {
+    const config = readConfig();
+    if (!config.build.classes) throw new Error("build.classes: needed to select screens");
+    const commits = { base: commit("--base", base), head: commit("--head", head) };
+    const files = classify(await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).changedFiles(commits), config.ignore);
+    const changed = files.flatMap((file) => (file.kind === "code" && existsSync(file.path) ? [fileKey(file.path, readFileSync(file.path, "utf8"))] : []));
+    const classGraph = await new Analyzer(java).classGraph(config.build.classes);
+    console.log(JSON.stringify({ files, screens: reachedScreens(classGraph, changed, buildRegistry(await readSources(process.cwd()))) }, null, 2));
   } else if (command === "classify" && base && head) {
     const config = readConfig();
     const commits = { base: commit("--base", base), head: commit("--head", head) };
