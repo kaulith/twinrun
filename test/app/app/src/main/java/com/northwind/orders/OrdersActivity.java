@@ -10,7 +10,7 @@ public class OrdersActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         TextView title = new TextView(this);
-        title.setText("Orders");
+        title.setText("Open orders");
         title.setGravity(Gravity.CENTER);
         setContentView(title);
     }
