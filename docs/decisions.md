@@ -459,3 +459,16 @@ there only after the build, so the models ride Workflow A's artifact like the se
 before it, so list rows differ (S8's all-"Closed" list). Refines D20 and D42.
 Reverse if: a base-only endpoint breaks typical comparisons (then base's and head's models merged),
 or Moshi or kotlinx.serialization apps need their own reader before Gson apps are common.
+
+**D44. S6 passed: the free model is `granite4:micro` (Apache-2.0) run by Ollama v0.40.17's CPU build
+in the job, weights restored from the Actions cache; a reply is completed, never trusted.** S6
+(2026-12-04, `docs/research/notes/ai_drivers.md` section 9, `spikes/s6/`). It ranked #92's login
+above settings in the graph's order and reversed, 34 s from cache restore to the ranking, at about
+twice the speed of `qwen3:4b-instruct-2507`, which also passed; `qwen3:1.7b` echoed its input. A cold
+pull takes 5 to 8 minutes, so the cache is the path, not the registry. Candidates go to the model in
+graph order, since long lists come back close to their input order; ids the reply leaves out keep
+their graph place after the ranked ones, and an id outside the candidates cannot be returned (an
+enum in the JSON schema) or is dropped. Temperature 0 and seed 0 gave the same ranking on every
+rerun. Refines D19.
+Reverse if: item 28's recall shows granite's ranking below the graph's order, or another
+permissive model passes S6 at similar speed with complete replies.

@@ -276,3 +276,42 @@ builds on the replay of `spikes/s1/dashboard.har`, leaderboard recorded live on 
 
 ### Gaps
 - Where `--flatten-debug-output` writes `takeScreenshot` output was not found.
+
+## 9. S6: a free model ranking selection candidates in the job (2026-12-04)
+
+Ollama v0.40.17 on `ubuntu-latest`, three models, the S3 candidates of four dogfood PRs ranked in
+the graph's order and reversed. Inputs, workflow and table in `spikes/s6/`; run 47374722211.
+
+### Cited Findings
+- Ollama's `LICENSE` at v0.40.17 is MIT ([LICENSE](https://github.com/ollama/ollama/blob/v0.40.17/LICENSE)).
+  The license layer of each model's manifest on `registry.ollama.ai` is Apache-2.0 for
+  `granite4:micro`, `qwen3:1.7b` and `qwen3:4b-instruct-2507-q4_K_M`, matching the Hugging Face
+  cards of `ibm-granite/granite-4.0-micro`, `Qwen/Qwen3-1.7B` and `Qwen/Qwen3-4B-Instruct-2507`.
+- The Linux release is one 1.5 GB `tar.zst` holding CUDA, ROCm, Vulkan and MLX libraries; the CPU
+  build is `bin/ollama` plus `lib/ollama` without them, 78 MB on disk and 27 MB in the Actions cache.
+  Download, checksum and extract: 10 to 29 s.
+- Pulling from `registry.ollama.ai` ran at 5 to 6 MB/s: 3 m 36 s for 1.4 GB, 8 m 27 s for 2.5 GB.
+  Restoring the same weights from the Actions cache: 8 to 19 s. A cold pull alone breaks a
+  3 minute budget; the cache is required.
+- On 4 CPUs, `granite4:micro` read prompts at 70 to 117 tokens/s and wrote 12 to 19; the 4B Qwen at
+  21 to 46 and 5 to 8. #92's prompt is about 800 tokens, #99's about 2,600 (39 s on granite).
+- #92 (login above settings): granite and the 4B Qwen ranked login first in both orders;
+  `qwen3:1.7b` with thinking off returned its input order both times.
+- Longer lists stay near the input order: on #100 (eight candidates) every model kept the reversed
+  order for most items, and the two extras (reports, report_builder) were never both last.
+- A JSON schema with an enum of ids kept every reply to known ids, but not to all of them: granite
+  left one candidate out of #100 and `qwen3:1.7b` one out of #99. The 4B Qwen's replies were all
+  complete.
+- Temperature 0 and seed 0 gave the same ranking for every input in both attempts, on different
+  runners.
+
+### Inferences
+- A model in the job is free and fast enough when its weights come from the Actions cache: about
+  half a minute from restore to #92 ranked on granite.
+- The model reads the diff when the list is short and a function name decides it (#92); on long
+  lists it mostly echoes, so the candidates go in graph order and an echo degrades to the graph.
+- A reply is completed, not trusted: ids left out keep their graph place after the ranked ones.
+
+### Gaps
+- Four PRs say nothing about ranking quality at scale; item 28's weekly recall is the measure.
+- Prompts past `num_ctx` were not tried.
