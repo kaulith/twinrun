@@ -389,3 +389,16 @@ so source is the shorter path. On the dogfood at `629bb9c` the output equals
 screens and one container. Refines D10 and D18.
 Reverse if: an app's routes come from code the text rules cannot follow (computed routes,
 generated graphs), often enough that `unresolved` stays non-empty on typical apps.
+
+**D39. The analyzer is one Java file run by the JDK's source launcher (`java -cp
+analyzer/classgraph-4.8.196.jar analyzer/Dump.java <dirs>`) that prints the class graph; the
+file-level walk (D18) is TypeScript; class directories come from config `build.classes`.** Item
+24 (2026-12-04). ClassGraph is the only part that needs the JVM; a Kotlin jar would add a Gradle
+build to this repo and to every install for one file of code, while every app build already has a
+JDK. The jar is vendored (MIT, `LICENSE-ClassGraph.txt` beside it, SHA-1 checked against Maven
+Central) so selection needs no download. Class output paths differ by AGP and Kotlin setup (S3:
+built-in Kotlin moved them), so the app names them rather than twinrun guessing. On the four S3
+PRs `twinrun select` gives the same screens, hops and chains as `spikes/s3/results/*-dispatch.json`,
+in about 0.65s each with JVM start. Refines D11.
+Reverse if: the source launcher's start time matters at scale, or the analyzer outgrows one file;
+then a jar built in CI.
