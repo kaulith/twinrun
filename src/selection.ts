@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import type { Adjudicator, Ranking } from "./adjudicate.js";
 import type { Analyzer } from "./analyzer.js";
 import type { Config } from "./config.js";
 import { buildRegistry, readSources, type Registry } from "./registry.js";
@@ -118,16 +119,24 @@ export interface Selection {
 export interface SelectionInput {
   files: ChangedFile[];
   reached: ReachedScreen[] | undefined;
+  ranking?: Ranking;
   config: Config;
   all: boolean;
 }
 
-export function pickScreens({ files, reached, config, all }: SelectionInput): Selection {
+function graphOrder(reached: ReachedScreen[], config: Config): ReachedScreen[] {
+  const order = config.screens.map((screen) => screen.id);
+  return reached.filter((screen) => order.includes(screen.id)).sort((a, b) => a.hop - b.hop || order.indexOf(a.id) - order.indexOf(b.id));
+}
+
+export function pickScreens({ files, reached, ranking, config, all }: SelectionInput): Selection {
   const order = config.screens.map((screen) => screen.id);
   if (all) return { screens: order.map((id) => ({ id, evidence: "label twinrun: all" })), skipped: [] };
   if (!reached) return { screens: order.map((id) => ({ id, evidence: "every screen: build.classes is not set" })), skipped: [] };
-  const configured = reached.filter((screen) => order.includes(screen.id)).sort((a, b) => a.hop - b.hop || order.indexOf(a.id) - order.indexOf(b.id));
-  let candidates = configured.map((screen) => ({ id: screen.id, evidence: `${screen.chain.join(" <- ")}, hop ${screen.hop}` }));
+  const graphCandidates = graphOrder(reached, config).map((screen) => ({ id: screen.id, evidence: `${screen.chain.join(" <- ")}, hop ${screen.hop}` }));
+  let candidates = ranking
+    ? ranking.ids.map((id, i) => ({ id, evidence: `${graphCandidates.find((c) => c.id === id)!.evidence}, ranked ${i + 1} by ${ranking.model}` }))
+    : graphCandidates;
   const global = files.find((file) => file.kind === "global");
   if (global || candidates.length === 0) {
     const sources = files.filter((file) => file.kind !== "ignored").map((file) => file.path);
@@ -144,7 +153,15 @@ export function pickScreens({ files, reached, config, all }: SelectionInput): Se
   };
 }
 
-export async function selectScreens(root: string, files: ChangedFile[], config: Config, analyzer: Analyzer, diff: (path: string) => Promise<string>, all: boolean): Promise<Selection> {
+export async function selectScreens(
+  root: string,
+  files: ChangedFile[],
+  config: Config,
+  analyzer: Analyzer,
+  diff: (path: string) => Promise<string>,
+  all: boolean,
+  adjudicator?: Adjudicator,
+): Promise<Selection> {
   const changed = files.filter((file) => (file.kind === "code" || file.kind === "resource") && existsSync(join(root, file.path)));
   if (all || !config.build.classes || changed.length === 0) return pickScreens({ files, reached: config.build.classes ? [] : undefined, config, all });
   const sources = await readSources(root);
@@ -159,7 +176,12 @@ export async function selectScreens(root: string, files: ChangedFile[], config: 
     ...resourceUsers.map(([path, text]) => fileKey(path, text)),
   ];
   const classGraph = await analyzer.classGraph(config.build.classes.map((directory) => join(root, directory)));
-  return pickScreens({ files, reached: reachedScreens(classGraph, starts, buildRegistry(sources)), config, all });
+  const reached = reachedScreens(classGraph, starts, buildRegistry(sources));
+  const candidates = graphOrder(reached, config);
+  if (!adjudicator || candidates.length < 2) return pickScreens({ files, reached, config, all });
+  const changes = (await Promise.all(files.map((file) => diff(file.path)))).join("");
+  const ranking = await adjudicator.rank(changes, candidates.map((screen) => ({ id: screen.id, chain: screen.chain.join(" <- ") })));
+  return pickScreens({ files, reached, ranking, config, all });
 }
 
 export function parseSelection(source: string, config: Config): Selection {

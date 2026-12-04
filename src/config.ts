@@ -16,11 +16,14 @@ export interface Config {
   signIn?: string;
   screens: Screen[];
   smoke: string[];
+  ai?: { endpoint: string; model: string };
   caps: { screens: number; agentSteps: number; timeoutMinutes: number };
 }
 
+export const localModelEndpoint = "http://127.0.0.1:11434/v1";
+
 export function parseConfig(source: string): Config {
-  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "smoke", "caps", "ignore"]);
+  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "smoke", "ai", "caps", "ignore"]);
   const app = mapping(root.app, "app", ["id"]);
   const build = mapping(root.build, "build", ["command", "apk", "classes"]);
   const backend = mapping(root.backend, "backend", ["hosts", "har", "spec", "signInRequests"]);
@@ -42,6 +45,8 @@ export function parseConfig(source: string): Config {
     if (!screens.some((s) => s.id === id)) fail(`smoke[${i}]`, `${String(id)} is not a screen id`);
     return id as string;
   });
+  const ai = root.ai === undefined ? undefined : mapping(root.ai ?? {}, "ai", ["endpoint", "model"]);
+  if (ai?.endpoint !== undefined && ai.model === undefined) fail("ai.model", "is needed with ai.endpoint");
   return {
     app: { id: nonEmpty(app.id, "app.id") },
     build: {
@@ -59,6 +64,9 @@ export function parseConfig(source: string): Config {
     ...(root.signIn === undefined ? {} : { signIn: nonEmpty(root.signIn, "signIn") }),
     screens,
     smoke,
+    ...(ai === undefined
+      ? {}
+      : { ai: { endpoint: ai.endpoint === undefined ? localModelEndpoint : nonEmpty(ai.endpoint, "ai.endpoint"), model: ai.model === undefined ? "granite4:micro" : nonEmpty(ai.model, "ai.model") } }),
     caps: {
       screens: screenCap,
       agentSteps: count(caps.agentSteps ?? 40, "caps.agentSteps"),

@@ -11,6 +11,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      OLLAMA_VERSION: v0.40.17
+      OLLAMA_SHA256: 1df9d6228bac5a22e420b242708c0d10e5b886db97bab99d446a41760f4e79af
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,13 +33,49 @@ jobs:
           cache-dependency-path: twinrun/package-lock.json
       - run: npm ci && npm run build
         working-directory: twinrun
-      - run: node ../twinrun/dist/cli.js build --base "$(git merge-base "$BASE" "$HEAD")" --head "$HEAD" --out "$RUNNER_TEMP/twinrun" $([ "$ALL" = true ] && echo --all)
+      - id: ai
+        working-directory: app
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { localModelEndpoint, parseConfig } from "../twinrun/dist/config.js";
+            const { ai } = parseConfig(readFileSync(".github/twinrun.yml", "utf8"));
+            if (ai?.endpoint === localModelEndpoint && /^[\w.:/-]+$/.test(ai.model)) console.log(`model=${ai.model}`);
+          ' >> "$GITHUB_OUTPUT"
+      - id: ollama
+        if: steps.ai.outputs.model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ollama
+          key: ollama-${{ env.OLLAMA_VERSION }}-cpu
+      - if: steps.ai.outputs.model && steps.ollama.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ollama.tar.zst" "https://github.com/ollama/ollama/releases/download/$OLLAMA_VERSION/ollama-linux-amd64.tar.zst"
+          echo "$OLLAMA_SHA256  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c
+          mkdir -p ~/ollama
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C ~/ollama --wildcards --exclude='*cuda*' --exclude='*rocm*' --exclude='*vulkan*' --exclude='*mlx*'
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+      - if: steps.ai.outputs.model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ollama/models
+          key: ollama-model-${{ steps.ai.outputs.model }}
+      - if: steps.ai.outputs.model
+        run: |
+          OLLAMA_CONTEXT_LENGTH=8192 ~/ollama/bin/ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          timeout 30 sh -c 'until curl -sf http://127.0.0.1:11434/api/version > /dev/null; do sleep 1; done'
+          ~/ollama/bin/ollama pull "$MODEL" > /dev/null
+        env:
+          MODEL: ${{ steps.ai.outputs.model }}
+      - if: github.event_name == 'pull_request'
+        run: node ../twinrun/dist/cli.js build --base "$(git merge-base "$BASE" "$HEAD")" --head "$HEAD" --out "$RUNNER_TEMP/twinrun" $([ "$ALL" = true ] && echo --all)
         working-directory: app
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           ALL: "${{ contains(github.event.pull_request.labels.*.name, 'twinrun: all') }}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: twinrun-build
           path: ${{ runner.temp }}/twinrun

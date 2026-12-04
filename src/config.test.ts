@@ -40,3 +40,8 @@ test("a backend with both a HAR and an OpenAPI document fails", () => {
   const config = dogfood.replace(/^backend:\n/m, "backend:\n  har: .github/twinrun/session.har\n  spec: openapi.yaml\n");
   assert.throws(() => parseConfig(config), { message: "backend: needs at most one of har and spec" });
 });
+
+test("ai with no settings is the free model in the job, and no ai is off", () => {
+  assert.deepEqual(parseConfig(`${dogfood}ai:\n`).ai, { endpoint: "http://127.0.0.1:11434/v1", model: "granite4:micro" });
+  assert.equal(parseConfig(dogfood).ai, undefined);
+});
