@@ -447,3 +447,15 @@ app's error layout, which the comment already reports. Untyped rows (`List<JsonO
 path per type; the spike ran on #95's base, the last build of the old stack. Refines D20.
 Reverse if: typical Retrofit apps crash on generated bodies, or the per-field rules grow per app;
 then model mode stays a fallback behind spec mode.
+
+**D43. Model mode is picked when the drive has no live run, HAR or spec and head's classes declare
+at least one Retrofit method: Workflow A writes `models.json` from head's `build.classes` (`[]`
+without them) next to `selection.json`, the drive checks it as untrusted and the replay addon answers
+declared backend requests by verb and path template, both sides from the same file.** Item 21
+(2026-12-04, `docs/research/notes/backend_fixtures.md`, section 13). Head's classes, since head's new
+endpoints are the ones a PR adds; base's removed ones fall to 404 and show as misses. The classes are
+there only after the build, so the models ride Workflow A's artifact like the selection, and reuse
+`build.classes` (D41) rather than a second field. A list item spends one more seed than the one
+before it, so list rows differ (S8's all-"Closed" list). Refines D20 and D42.
+Reverse if: a base-only endpoint breaks typical comparisons (then base's and head's models merged),
+or Moshi or kotlinx.serialization apps need their own reader before Gson apps are common.

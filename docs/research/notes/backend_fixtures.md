@@ -398,3 +398,20 @@ ticket_detail by deep link, leaderboard.
   dates sit a week back, so "this week" counts are 0; `_assign` is a JSON list inside a string and
   got a sentence (the app catches it); `get_list` rows are untyped and come out empty; the deep link
   `helpdesk://tickets` did nothing on a running app, so the list was opened from its tab.
+
+## 13. Item 21: model mode in `twinrun run` (2026-12-04)
+
+- Product: `analyzer/Models.java` (S8's generator, a list item now spending one more seed than the
+  last, leading `/` dropped from paths), `Analyzer.models`, `models.json` written in head's build
+  worktree next to `selection.json`, checked by `countModels` (a list of `{method, path, body}`,
+  16 MB cap), mode `models` after live, fixtures and spec, `none` when the list is empty; the replay
+  addon serves a declared backend request whose verb and path template match, before spec or live.
+- Dogfood #95 (`3bc40b6` to `3391968`, the last Retrofit and Gson builds) from the scratch dogfood
+  worktree, config with `build.classes` and no `backend.har`, develop's sign-in flow with its
+  made-up key fallbacks, no `MAESTRO_` values: `twinrun run` exit 0 in 140 s, mode `models`,
+  selection picked the leaderboard (hop 0), 18,574 pixels: the three avatars of the generated
+  agents (ML, LM, PN), palette on base, primary on head. 0 backend misses on both sides. Mock port
+  edited to 8090 in `dist/` again (8080 held by the unrelated dev server).
+- Item 19's CI probe kaulith/twinrun#10 (sample app title 24 to 28 sp): drive run 47377558049 green,
+  comment "Spec: answers generated from the committed OpenAPI document by Prism", orders crop,
+  0 backend misses. Closed, branch deleted.
