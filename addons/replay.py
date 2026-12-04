@@ -18,6 +18,7 @@ class Replay:
     def load(self, loader) -> None:
         loader.add_option("har", str, "", "HAR file to replay")
         loader.add_option("backend_hosts", Sequence[str], [], "hosts the app's own backend serves")
+        loader.add_option("sign_in_requests", Sequence[str], [], "URLs without query that keep their recorded answers in every scenario")
         loader.add_option("misses", str, "misses.jsonl", "JSONL file, one line per unmatched request")
 
     def configure(self, updated: set[str]) -> None:
@@ -36,7 +37,8 @@ class Replay:
         recorded = self.recordings.get(key(flow.request))
         if recorded:
             response = (recorded.pop(0) if len(recorded) > 1 else recorded[0]).copy()
-            flow.response = derive(response, self.scenario) if flow.request.pretty_host in ctx.options.backend_hosts else response
+            derived = flow.request.pretty_host in ctx.options.backend_hosts and flow.request.pretty_url.split("?")[0] not in ctx.options.sign_in_requests
+            flow.response = derive(response, self.scenario) if derived else response
             return
         flow.response = http.Response.make(404)
         miss = {"method": flow.request.method, "url": flow.request.pretty_url, "backend": flow.request.pretty_host in ctx.options.backend_hosts}

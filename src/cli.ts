@@ -68,7 +68,7 @@ try {
   } else if (command === "device check" && serial && fingerprint) {
     console.log(JSON.stringify(await new Device(serial).check(JSON.parse(readFileSync(fingerprint, "utf8"))), null, 2));
   } else if (command === "mock" && serial && har && backendHosts) {
-    const mock = await Mock.start(new Device(serial), { hosts: backendHosts, har });
+    const mock = await Mock.start(new Device(serial), { hosts: backendHosts, har, signInRequests: [] });
     console.error("serving the HAR; Ctrl-C stops it and prints the misses");
     await once(process, "SIGINT");
     console.log(JSON.stringify(await mock.stop(), null, 2));

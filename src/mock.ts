@@ -39,6 +39,7 @@ export class Mock {
         ["--set", "connection_strategy=lazy", "-s", replayAddon, "--set", `misses=${join(scratch, "misses.jsonl")}`],
         backend.har === undefined ? [] : ["--set", `har=${backend.har}`],
         backend.hosts.flatMap((host) => ["--set", `backend_hosts=${host}`]),
+        backend.signInRequests.flatMap((url) => ["--set", `sign_in_requests=${url}`]),
       ].flat(),
       { stdio: ["ignore", output, output], env: { ...process.env, PYTHONUNBUFFERED: "1" } },
     );

@@ -11,7 +11,7 @@ export type Screen = { id: string; identity: Identity } & ({ deepLink: string } 
 export interface Config {
   app: { id: string };
   build: { command: string; apk: string };
-  backend: { hosts: string[]; har?: string };
+  backend: { hosts: string[]; har?: string; signInRequests: string[] };
   ignore: string[];
   signIn?: string;
   screens: Screen[];
@@ -22,17 +22,26 @@ export function parseConfig(source: string): Config {
   const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "caps", "ignore"]);
   const app = mapping(root.app, "app", ["id"]);
   const build = mapping(root.build, "build", ["command", "apk"]);
-  const backend = mapping(root.backend, "backend", ["hosts", "har"]);
+  const backend = mapping(root.backend, "backend", ["hosts", "har", "signInRequests"]);
   const caps = mapping(root.caps ?? {}, "caps", ["screens", "agentSteps", "timeoutMinutes"]);
   const screens = list(root.screens, "screens").map((value, i) => screen(value, `screens[${i}]`));
   const duplicate = screens.findIndex((s, i) => screens.findIndex((other) => other.id === s.id) !== i);
   if (duplicate >= 0) fail(`screens[${duplicate}].id`, `${screens[duplicate].id} is already used`);
+  const hosts = list(backend.hosts, "backend.hosts").map((host, i) => nonEmpty(host, `backend.hosts[${i}]`));
+  const signInRequests = backend.signInRequests === undefined ? [] : list(backend.signInRequests, "backend.signInRequests").map((url, i) => {
+    const at = `backend.signInRequests[${i}]`;
+    const parsed = URL.parse(nonEmpty(url, at));
+    if (!parsed || !/^https?:$/.test(parsed.protocol) || parsed.search || parsed.hash) fail(at, "must be an http or https URL with no query or fragment");
+    if (!hosts.includes(parsed.hostname)) fail(at, `host ${parsed.hostname} is not in backend.hosts`);
+    return url as string;
+  });
   return {
     app: { id: nonEmpty(app.id, "app.id") },
     build: { command: nonEmpty(build.command, "build.command"), apk: nonEmpty(build.apk, "build.apk") },
     backend: {
-      hosts: list(backend.hosts, "backend.hosts").map((host, i) => nonEmpty(host, `backend.hosts[${i}]`)),
+      hosts,
       ...(backend.har === undefined ? {} : { har: nonEmpty(backend.har, "backend.har") }),
+      signInRequests,
     },
     ignore: root.ignore === undefined ? [] : list(root.ignore, "ignore").map((path, i) => nonEmpty(path, `ignore[${i}]`)),
     ...(root.signIn === undefined ? {} : { signIn: nonEmpty(root.signIn, "signIn") }),

@@ -30,3 +30,8 @@ test("a bad field fails with its path", () => {
     message: "screens[0].identity.label: unknown field",
   });
 });
+
+test("a sign-in request on a host the backend does not declare fails", () => {
+  const config = dogfood.replace(/^backend:\n/m, "backend:\n  signInRequests:\n    - https://support.example.com/api/method/frappe.auth.get_logged_user\n");
+  assert.throws(() => parseConfig(config), { message: "backend.signInRequests[0]: host support.example.com is not in backend.hosts" });
+});
