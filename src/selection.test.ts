@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Registry } from "./registry.js";
-import { classify, reachedScreens } from "./selection.js";
+import { parseConfig } from "./config.js";
+import { classify, pickScreens, reachedScreens } from "./selection.js";
 
 const kinds = (paths: string[], ignore: string[] = []) => classify(paths, ignore).map((file) => file.kind);
 
@@ -56,4 +57,48 @@ test("a walk stops at a nav graph file", () => {
     unresolved: [],
   };
   assert.deepEqual(reachedScreens(graph, [`${p}/OrderScreen.kt`], registry).map((screen) => screen.id), ["order"]);
+});
+
+const config = parseConfig(`app:
+  id: com.northwind.orders
+build:
+  command: ./gradlew :app:assembleDebug
+  apk: app/build/outputs/apk/debug/app-debug.apk
+  classes: [app/build/classes]
+backend:
+  hosts: [api.northwind.example.com]
+screens:
+  - { id: orders, deepLink: "northwind://orders", identity: { text: Orders } }
+  - { id: order_detail, deepLink: "northwind://order/1042", identity: { text: Order total } }
+  - { id: invoices, deepLink: "northwind://invoices", identity: { text: Invoices } }
+smoke: [orders]
+caps:
+  screens: 2
+`);
+const code = classify(["app/src/main/java/com/northwind/orders/OrderRow.kt"], []);
+
+test("screens the graph reaches are picked by hop, and the cap skips the rest", () => {
+  const reached = [{ id: "invoices", hop: 1, chain: ["InvoicesScreen.kt", "OrderRow.kt"] }, { id: "order_detail", hop: 0, chain: ["OrderRow.kt"] }, { id: "orders", hop: 1, chain: ["OrdersScreen.kt", "OrderRow.kt"] }];
+  assert.deepEqual(pickScreens({ files: code, reached, config, all: false }), {
+    screens: [{ id: "order_detail", evidence: "OrderRow.kt, hop 0" }, { id: "orders", evidence: "OrdersScreen.kt <- OrderRow.kt, hop 1" }],
+    skipped: [{ id: "invoices", reason: "over the cap of 2: InvoicesScreen.kt <- OrderRow.kt, hop 1" }],
+  });
+});
+
+test("a global change selects the smoke set before what the graph reached", () => {
+  const files = classify(["app/build.gradle.kts", "app/src/main/java/com/northwind/orders/OrderRow.kt"], []);
+  const reached = [{ id: "invoices", hop: 0, chain: ["InvoicesScreen.kt"] }];
+  assert.deepEqual(pickScreens({ files, reached, config, all: false }).screens, [
+    { id: "orders", evidence: "smoke set: global change app/build.gradle.kts" },
+    { id: "invoices", evidence: "InvoicesScreen.kt, hop 0" },
+  ]);
+});
+
+test("a reached screen missing from the config is skipped with that reason", () => {
+  const reached = [{ id: "refunds", hop: 0, chain: ["RefundsScreen.kt"] }];
+  assert.deepEqual(pickScreens({ files: code, reached, config, all: false }).skipped, [{ id: "refunds", reason: "reached, but not a screen in .github/twinrun.yml" }]);
+});
+
+test("the all label selects every configured screen past the cap", () => {
+  assert.deepEqual(pickScreens({ files: code, reached: [], config, all: true }).screens.map((screen) => screen.id), ["orders", "order_detail", "invoices"]);
 });
