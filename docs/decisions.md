@@ -318,3 +318,25 @@ UI's own dialog is still waited out (D22). Six fresh CI emulators: ready in 8 to
 30 s later in all six. Refines D22 and replaces D31's idle wait; the capture clock assertion stays.
 Reverse if: a System UI dialog or a late tuner clear makes CI runs inconclusive often (then reuse a
 booted AVD past its first boot), or System UI moves the clear out of `TunerServiceImpl`.
+
+**D33. An inconclusive drive still ends in a comment: `drive` writes `result.json` with both commits
+and the reason before exiting 2, and the drive job's script line accepts exit 2.** Item 15a
+(2026-12-04, `docs/research/notes/ci_infra_signals.md`, section 12). The publish job already reads
+one validated file from the drive artifact, so the reason travels the same way instead of a new
+job output; `inconclusive` and `screens` never appear together. Exit codes keep their CLI meaning
+(2 inconclusive, 1 bad input or a bug); only the workflow maps 2 to a green step, since twinrun is
+advisory. Test PR #6: run green, comment with Maestro's reason.
+Reverse if: GitHub lets a job pass a step's exit code to a later job without an artifact, or a
+failure outside `twinrun drive` (boot, downloads) turns out common enough to need the same path.
+
+**D34. The record pass keeps only GETs to declared backend hosts that went upstream, scrubbed of
+auth headers; it answers every other backend request 403 and every other host 404. Replay serves
+that recording on both sides; a declared-backend GET it lacks goes upstream once and is pinned for
+the rest of the run.** S7 (2026-12-04, `docs/research/notes/backend_fixtures.md`, section 8). On
+#95 the recording rendered base and head identically outside the change, with 0 backend misses; a
+POST sent while recording never reached the site; a head-only GET went upstream once of three
+requests. The pass took 59 s. Keeping GETs only makes writes a config opt-in (D20), and dropping
+other hosts keeps third-party tokens out of a recording (item 15's gitleaks find). Refines D20 and
+D13.
+Reverse if: an app's read path needs a POST (GraphQL, search endpoints), then an allowlist of
+read-only POSTs in config; or a live head answer changes between runs of the same PR.
