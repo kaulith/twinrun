@@ -14,7 +14,7 @@ export interface Commits {
 }
 
 const apkLimit = 512 * 2 ** 20;
-const sizeLimits = { "base.apk": apkLimit, "head.apk": apkLimit, "commits.json": 4096, "selection.json": 2 ** 20 };
+const sizeLimits = { "base.apk": apkLimit, "head.apk": apkLimit, "commits.json": 4096, "selection.json": 2 ** 20, "models.json": 16 * 2 ** 20 };
 
 export class Builder {
   constructor(
@@ -68,6 +68,15 @@ export class Builder {
       throw new Inconclusive(`git ${args.join(" ")}: ${(error as Error).message.trim()}`);
     }
   }
+}
+
+const verbs = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+export async function countModels(path: string): Promise<number> {
+  const models: unknown = await readFile(path, "utf8").then(JSON.parse).catch(() => undefined);
+  const valid = Array.isArray(models) && models.every((model) => typeof model === "object" && model !== null && verbs.includes(model.method) && typeof model.path === "string" && "body" in model);
+  if (!valid) throw new Error(`${path}: expected a list of {"method", "path", "body"}`);
+  return models.length;
 }
 
 export async function readBuilds(dir: string): Promise<Commits> {

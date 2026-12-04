@@ -1,15 +1,15 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readBuilds, type Commits } from "./build.js";
+import { countModels, readBuilds, type Commits } from "./build.js";
 import { compare } from "./compare.js";
 import type { Config } from "./config.js";
 import { Device } from "./device.js";
 import { Driver } from "./driver.js";
 import { Inconclusive } from "./inconclusive.js";
-import { Mock, type Miss } from "./mock.js";
+import { Mock, type Backend, type Miss } from "./mock.js";
 import { parseSelection, type Selection } from "./selection.js";
-import { reasonLimit, renderReport, type ComparedRun, type RunResult, type ScreenResult } from "./report.js";
+import { reasonLimit, renderReport, type BackendMode, type ComparedRun, type RunResult, type ScreenResult } from "./report.js";
 
 export interface DriveOptions {
   config: Config;
@@ -66,10 +66,13 @@ async function compareSides({ config: configured, serial, ca, builds, out, live 
   try {
     const recording = join(scratch, "recording.flows");
     if (live) await capture(await Mock.record(device, config.backend.hosts, recording), "base", join(scratch, "record"));
-    const backend = live ? { hosts: config.backend.hosts, signInRequests: config.backend.signInRequests, har: recording } : config.backend;
+    const { hosts, signInRequests } = config.backend;
+    const models = join(builds, "models.json");
+    const mode: BackendMode = live ? "live" : "spec" in config.backend ? "spec" : config.backend.har ? "fixtures" : (await countModels(models)) > 0 ? "models" : "none";
+    const backend: Backend = mode === "live" ? { hosts, signInRequests, har: recording } : mode === "models" ? { hosts, signInRequests, models } : config.backend;
     const before = await capture(await Mock.start(device, backend, live), "base", join(out, "base"));
     const after = await capture(await Mock.start(device, backend, live), "head", join(out, "head"));
-    return { backend: live ? "live" : "spec" in config.backend ? "spec" : config.backend.har ? "fixtures" : "none", ...(await compareScreens(selection, before, after, out, commits)), skipped: selection.skipped };
+    return { backend: mode, ...(await compareScreens(selection, before, after, out, commits)), skipped: selection.skipped };
   } finally {
     await rm(scratch, { recursive: true });
   }

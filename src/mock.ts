@@ -24,6 +24,8 @@ const prismCli = createRequire(import.meta.url).resolve("@stoplight/prism-cli/di
 const replayAddon = fileURLToPath(new URL("../addons/replay.py", import.meta.url));
 const recordAddon = fileURLToPath(new URL("../addons/record.py", import.meta.url));
 
+export type Backend = Config["backend"] | (Pick<Config["backend"], "hosts" | "signInRequests"> & { models: string });
+
 export interface Traffic {
   misses: Miss[];
   answeredLive: Miss[];
@@ -41,7 +43,7 @@ export class Mock {
     private readonly scratch: string,
   ) {}
 
-  static async start(device: Device, backend: Config["backend"], live = false): Promise<Mock> {
+  static async start(device: Device, backend: Backend, live = false): Promise<Mock> {
     return Mock.launch(device, backend.hosts, async (scratch, processes) => {
       const spec = "spec" in backend ? await Mock.prism(backend.spec, scratch, processes) : [];
       return [
@@ -49,6 +51,7 @@ export class Mock {
         "har" in backend && backend.har !== undefined ? ["--set", `har=${backend.har}`] : [],
         backend.signInRequests.flatMap((url) => ["--set", `sign_in_requests=${url}`]),
         live ? ["--set", "live=true"] : [],
+        "models" in backend ? ["--set", `models=${backend.models}`] : [],
         spec,
       ];
     });

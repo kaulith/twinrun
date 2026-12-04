@@ -76,6 +76,8 @@ try {
     await builder.apks(commits, dir, async (worktree) => {
       const selection = await selectScreens(worktree, files, config, new Analyzer(java), (path) => builder.diff(commits, path), all);
       writeFileSync(join(dir, "selection.json"), JSON.stringify(selection, null, 2));
+      const classes = config.build.classes?.map((directory) => join(worktree, directory));
+      writeFileSync(join(dir, "models.json"), classes ? await new Analyzer(java).models(classes) : "[]");
     });
     return true;
   };

@@ -15,6 +15,7 @@ class Replay:
     def __init__(self) -> None:
         self.recordings: dict[tuple[str, str, bytes], list[http.Response]] = {}
         self.scenario = "default"
+        self.models: list[tuple[str, re.Pattern[str], str]] = []
 
     def load(self, loader) -> None:
         loader.add_option("har", str, "", "HAR file to replay")
@@ -23,6 +24,7 @@ class Replay:
         loader.add_option("misses", str, "misses.jsonl", "JSONL file, one line per unmatched request")
         loader.add_option("live", bool, False, "send a backend GET the recording lacks upstream once and pin its answer")
         loader.add_option("answered_live", str, "live.jsonl", "JSONL file, one line per request answered upstream")
+        loader.add_option("models", str, "", "JSON list of {method, path, body} built from the app's classes")
         loader.add_option("spec_server", str, "", "URL of a mock server generating backend answers from an OpenAPI document")
         loader.add_option("spec_base_paths", Sequence[str], [], "path prefixes of the document's servers, cut before forwarding")
 
@@ -31,6 +33,9 @@ class Replay:
             self.recordings = {}
             for flow in io.read_flows_from_paths([ctx.options.har] if ctx.options.har else []):
                 self.recordings.setdefault(key(flow.request), []).append(flow.response)
+        if "models" in updated and ctx.options.models:
+            with open(ctx.options.models) as source:
+                self.models = [(entry["method"], template(entry["path"]), json.dumps(entry["body"])) for entry in json.load(source)]
 
     def request(self, flow: http.HTTPFlow) -> None:
         if flow.request.pretty_host == CONTROL_HOST:
@@ -46,6 +51,11 @@ class Replay:
             flow.response = derive(response, self.scenario) if derived else response
             return
         backend = flow.request.pretty_host in ctx.options.backend_hosts
+        path = flow.request.path.split("?")[0]
+        model = next((body for method, pattern, body in self.models if backend and method == flow.request.method and pattern.search(path)), None)
+        if model is not None:
+            flow.response = http.Response.make(200, model, {"content-type": "application/json"})
+            return
         if ctx.options.spec_server and backend:
             flow.metadata["spec"] = flow.request.pretty_url
             path = flow.request.path
@@ -105,6 +115,10 @@ def stretch(value):
 def log(path: str, line: dict) -> None:
     with open(path, "a") as out:
         out.write(json.dumps(line) + "\n")
+
+
+def template(path: str) -> re.Pattern[str]:
+    return re.compile("/" + re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(path)) + "$")
 
 
 def key(request: http.Request) -> tuple[str, str, bytes]:
