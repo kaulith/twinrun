@@ -279,3 +279,17 @@ ticket_detail by deep link, leaderboard.
   - So on a cache-first app whose sign in loads data, neither order reaches the list's empty or
     error state. The node client must send `Host: twinrun.invalid`; the addon matches the Host
     header, as everywhere else.
+- Exempting sign in (the user's pick, 2026-12-04), tried with a scratch copy of the addon that
+  keeps listed URLs on recorded answers, scenario on from a fresh install:
+  - Exempt `get_logged_user`, `User/Administrator` and `HD Agent` (the requests before the first
+    data request), sign-in flow unchanged: `empty` and `error` still failed at "Resolved today".
+    The flow's last assertion reads dashboard data, so it fails in exactly the states a scenario
+    makes.
+  - Same exemptions, sign-in flow ending on the bottom navigation (`Settings`): `error` showed the
+    list's error state ("Couldn't load tickets", Retry); `empty` showed the loading skeleton, still
+    there 10 s later. The app's `TicketListViewModel` only leaves loading on `Success`, and its
+    repository does not emit one for an empty server list on an empty cache: an app finding,
+    which is what the scenario is for.
+  - No generic rule picked those three: every request the sign in made, the ticket list included,
+    came in the same flow. Taking all of them keeps the list on recorded data; taking the prefix
+    before the first data request worked here only because the split was read by hand.
