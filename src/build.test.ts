@@ -27,6 +27,7 @@ test("builds whose commits.json holds a short SHA fail", async (t) => {
   t.after(() => rmSync(builds, { recursive: true }));
   writeFileSync(join(builds, "base.apk"), "");
   writeFileSync(join(builds, "head.apk"), "");
+  writeFileSync(join(builds, "selection.json"), "");
   writeFileSync(join(builds, "commits.json"), JSON.stringify({ base: "35dcf92", head: "e2163f9d0b1c4a5e6f708192a3b4c5d6e7f80912" }));
   await assert.rejects(readBuilds(builds), { message: `${join(builds, "commits.json")}: expected {"base": <sha>, "head": <sha>}, each 40 hex digits` });
 });

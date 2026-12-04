@@ -15,13 +15,14 @@ const modes: Record<BackendMode, string> = {
   none: "None: every backend request got 404.",
 };
 
-export type ScreenResult = { id: string; changed: false } | { id: string; changed: true; pixels: number; crop: string };
+export type ScreenResult = { id: string; evidence: string } & ({ changed: false } | { changed: true; pixels: number; crop: string });
 
 export interface ComparedRun {
   backend: BackendMode;
   base: Side;
   head: Side;
   screens: ScreenResult[];
+  skipped: { id: string; reason: string }[];
 }
 
 export interface InconclusiveRun {
@@ -53,11 +54,12 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   const { base, head, screens } = result;
   for (const screen of screens) {
     if (screen.changed) {
-      lines.push("", `## ${screen.id}`, "", `Pixel diff: ${screen.pixels} pixels changed. Base, head and diff:`, "", `![${screen.id}](${imageUrl(screen.crop)})`);
+      lines.push("", `## ${screen.id}`, "", `Selected by ${code(screen.evidence)}.`, "", `Pixel diff: ${screen.pixels} pixels changed. Base, head and diff:`, "", `![${screen.id}](${imageUrl(screen.crop)})`);
     }
   }
-  const unchanged = screens.filter((screen) => !screen.changed).map((screen) => screen.id);
-  if (unchanged.length > 0) lines.push("", "## Unchanged", "", unchanged.join(", "));
+  const unchanged = screens.filter((screen) => !screen.changed);
+  if (unchanged.length > 0) lines.push("", "## Unchanged", "", ...unchanged.map((screen) => `- ${screen.id}: selected by ${code(screen.evidence)}`));
+  if (result.skipped.length > 0) lines.push("", "## Skipped", "", ...result.skipped.map((screen) => `- ${screen.id}: ${code(screen.reason)}`));
   lines.push("", "## Backend", "", modes[result.backend], "", "Requests nothing answered, by side.", "");
   for (const [name, side] of [["base", base], ["head", head]] as const) {
     const backend = side.misses.filter((miss) => miss.backend);
@@ -71,7 +73,11 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
 }
 
 function request({ method, url }: Miss): string {
-  return `  - \`${[method, url].map((part) => part.replace(/[`\s]/g, encodeURIComponent)).join(" ")}\``;
+  return `  - ${code(`${method} ${url.replace(/\s/g, encodeURIComponent)}`)}`;
+}
+
+function code(text: string): string {
+  return `\`${text.replace(/[`\n\r\t]/g, encodeURIComponent)}\``;
 }
 
 export function parseResult(source: string): RunResult {
@@ -81,7 +87,7 @@ export function parseResult(source: string): RunResult {
   } catch {
     fail("", "expected JSON");
   }
-  const { backend, base, head, screens, inconclusive, unaffected } = record(value, "");
+  const { backend, base, head, screens, skipped, inconclusive, unaffected } = record(value, "");
   if (unaffected !== undefined) {
     if (unaffected !== true || screens !== undefined || inconclusive !== undefined) fail("", "expected unaffected true alone");
     return { base: { commit: commit(base, "base") }, head: { commit: commit(head, "head") }, unaffected };
@@ -97,6 +103,11 @@ export function parseResult(source: string): RunResult {
     base: side(base, "base"),
     head: side(head, "head"),
     screens: list(screens, "screens").map((item, i) => screen(item, `screens[${i}]`)),
+    skipped: list(skipped, "skipped").map((item, i) => {
+      const { id, reason } = record(item, `skipped[${i}]`);
+      if (typeof id !== "string" || typeof reason !== "string") fail(`skipped[${i}]`, "expected an id and a reason");
+      return { id, reason };
+    }),
   };
 }
 
@@ -120,13 +131,14 @@ function requests(value: unknown, at: string): Miss[] {
 }
 
 function screen(value: unknown, at: string): ScreenResult {
-  const { id, changed, pixels, crop } = record(value, at);
+  const { id, evidence, changed, pixels, crop } = record(value, at);
   if (typeof id !== "string" || !/^[\w-]+$/.test(id)) fail(`${at}.id`, "expected only letters, digits, _ and -");
-  if (changed === false && pixels === undefined && crop === undefined) return { id, changed };
+  if (typeof evidence !== "string") fail(`${at}.evidence`, "expected text");
+  if (changed === false && pixels === undefined && crop === undefined) return { id, evidence, changed };
   if (changed !== true || typeof pixels !== "number" || !Number.isInteger(pixels) || pixels < 1 || crop !== `crops/${id}.png`) {
     fail(at, `expected changed false alone, or changed true with whole pixels above 0 and crop crops/${id}.png`);
   }
-  return { id, changed, pixels, crop };
+  return { id, evidence, changed, pixels, crop };
 }
 
 function record(value: unknown, at: string): Record<string, unknown> {

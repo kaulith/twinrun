@@ -15,11 +15,12 @@ export interface Config {
   ignore: string[];
   signIn?: string;
   screens: Screen[];
+  smoke: string[];
   caps: { screens: number; agentSteps: number; timeoutMinutes: number };
 }
 
 export function parseConfig(source: string): Config {
-  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "caps", "ignore"]);
+  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "smoke", "caps", "ignore"]);
   const app = mapping(root.app, "app", ["id"]);
   const build = mapping(root.build, "build", ["command", "apk", "classes"]);
   const backend = mapping(root.backend, "backend", ["hosts", "har", "spec", "signInRequests"]);
@@ -35,6 +36,11 @@ export function parseConfig(source: string): Config {
     if (!parsed || !/^https?:$/.test(parsed.protocol) || parsed.search || parsed.hash) fail(at, "must be an http or https URL with no query or fragment");
     if (!hosts.includes(parsed.hostname)) fail(at, `host ${parsed.hostname} is not in backend.hosts`);
     return url as string;
+  });
+  const screenCap = count(caps.screens ?? 8, "caps.screens");
+  const smoke = root.smoke === undefined ? screens.slice(0, screenCap).map((s) => s.id) : list(root.smoke, "smoke").map((id, i) => {
+    if (!screens.some((s) => s.id === id)) fail(`smoke[${i}]`, `${String(id)} is not a screen id`);
+    return id as string;
   });
   return {
     app: { id: nonEmpty(app.id, "app.id") },
@@ -52,8 +58,9 @@ export function parseConfig(source: string): Config {
     ignore: root.ignore === undefined ? [] : list(root.ignore, "ignore").map((path, i) => nonEmpty(path, `ignore[${i}]`)),
     ...(root.signIn === undefined ? {} : { signIn: nonEmpty(root.signIn, "signIn") }),
     screens,
+    smoke,
     caps: {
-      screens: count(caps.screens ?? 8, "caps.screens"),
+      screens: screenCap,
       agentSteps: count(caps.agentSteps ?? 40, "caps.agentSteps"),
       timeoutMinutes: count(caps.timeoutMinutes ?? 20, "caps.timeoutMinutes"),
     },

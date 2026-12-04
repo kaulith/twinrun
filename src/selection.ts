@@ -1,5 +1,9 @@
-import { basename } from "node:path";
-import type { Registry } from "./registry.js";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import type { Analyzer } from "./analyzer.js";
+import type { Config } from "./config.js";
+import { buildRegistry, readSources, type Registry } from "./registry.js";
 
 export type FileKind = "ignored" | "global" | "resource" | "code";
 
@@ -104,4 +108,82 @@ export function reachedScreens(classGraph: string, changed: string[], registry: 
     }
   }
   return [...reached.values()].sort((a, b) => a.hop - b.hop);
+}
+
+export interface Selection {
+  screens: { id: string; evidence: string }[];
+  skipped: { id: string; reason: string }[];
+}
+
+export interface SelectionInput {
+  files: ChangedFile[];
+  reached: ReachedScreen[] | undefined;
+  config: Config;
+  all: boolean;
+}
+
+export function pickScreens({ files, reached, config, all }: SelectionInput): Selection {
+  const order = config.screens.map((screen) => screen.id);
+  if (all) return { screens: order.map((id) => ({ id, evidence: "label twinrun: all" })), skipped: [] };
+  if (!reached) return { screens: order.map((id) => ({ id, evidence: "every screen: build.classes is not set" })), skipped: [] };
+  const configured = reached.filter((screen) => order.includes(screen.id)).sort((a, b) => a.hop - b.hop || order.indexOf(a.id) - order.indexOf(b.id));
+  let candidates = configured.map((screen) => ({ id: screen.id, evidence: `${screen.chain.join(" <- ")}, hop ${screen.hop}` }));
+  const global = files.find((file) => file.kind === "global");
+  if (global || candidates.length === 0) {
+    const sources = files.filter((file) => file.kind !== "ignored").map((file) => file.path);
+    const evidence = global ? `smoke set: global change ${global.path}` : `smoke set: no screen reached from ${sources.join(", ")}`;
+    candidates = [...config.smoke.map((id) => ({ id, evidence })), ...candidates.filter((candidate) => !config.smoke.includes(candidate.id))];
+  }
+  const cap = config.caps.screens;
+  return {
+    screens: candidates.slice(0, cap),
+    skipped: [
+      ...candidates.slice(cap).map(({ id, evidence }) => ({ id, reason: `over the cap of ${cap}: ${evidence}` })),
+      ...reached.filter((screen) => !order.includes(screen.id)).map(({ id }) => ({ id, reason: "reached, but not a screen in .github/twinrun.yml" })),
+    ],
+  };
+}
+
+export async function selectScreens(root: string, files: ChangedFile[], config: Config, analyzer: Analyzer, diff: (path: string) => Promise<string>, all: boolean): Promise<Selection> {
+  const changed = files.filter((file) => (file.kind === "code" || file.kind === "resource") && existsSync(join(root, file.path)));
+  if (all || !config.build.classes || changed.length === 0) return pickScreens({ files, reached: config.build.classes ? [] : undefined, config, all });
+  const sources = await readSources(root);
+  const keys: string[] = [];
+  for (const file of changed.filter((file) => file.kind === "resource")) {
+    if (/\/values[^/]*\/[^/]+\.xml$/.test(file.path)) keys.push(...[...(await diff(file.path)).matchAll(/^[+-].*\bname="(\w+)"/gm)].map((match) => match[1]));
+    else keys.push(basename(file.path).split(".")[0]);
+  }
+  const resourceUsers = keys.length === 0 ? [] : [...sources].filter(([path, text]) => /\.(kt|java)$/.test(path) && new RegExp(`\\bR\\.\\w+\\.(${keys.join("|")})\\b`).test(text));
+  const starts = [
+    ...(await Promise.all(changed.filter((file) => file.kind === "code").map(async (file) => fileKey(file.path, await readFile(join(root, file.path), "utf8"))))),
+    ...resourceUsers.map(([path, text]) => fileKey(path, text)),
+  ];
+  const classGraph = await analyzer.classGraph(config.build.classes.map((directory) => join(root, directory)));
+  return pickScreens({ files, reached: reachedScreens(classGraph, starts, buildRegistry(sources)), config, all });
+}
+
+export function parseSelection(source: string, config: Config): Selection {
+  const fail = (problem: string): never => {
+    throw new Error(`selection.json: ${problem}`);
+  };
+  let value: unknown;
+  try {
+    value = JSON.parse(source);
+  } catch {
+    fail("expected JSON");
+  }
+  const { screens, skipped } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const entries = (list: unknown, field: "evidence" | "reason") => {
+    if (!Array.isArray(list)) fail(`expected a list of screens and ${field}`);
+    return (list as unknown[]).map((item) => {
+      const { id, [field]: text } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+      if (typeof id !== "string" || !/^[\w-]+$/.test(id) || typeof text !== "string" || text.length > 1024) fail(`expected each entry to have an id and a ${field} of at most 1024 characters`);
+      return { id: id as string, text: text as string };
+    });
+  };
+  const selected = entries(screens, "evidence");
+  const unknown = selected.find(({ id }) => !config.screens.some((screen) => screen.id === id));
+  if (unknown) fail(`screen ${unknown.id} is not in .github/twinrun.yml`);
+  if (selected.length === 0) fail("expected at least one screen");
+  return { screens: selected.map(({ id, text }) => ({ id, evidence: text })), skipped: entries(skipped, "reason").map(({ id, text }) => ({ id, reason: text })) };
 }

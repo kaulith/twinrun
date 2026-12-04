@@ -14,7 +14,7 @@ export interface Commits {
 }
 
 const apkLimit = 512 * 2 ** 20;
-const sizeLimits = { "base.apk": apkLimit, "head.apk": apkLimit, "commits.json": 4096 };
+const sizeLimits = { "base.apk": apkLimit, "head.apk": apkLimit, "commits.json": 4096, "selection.json": 2 ** 20 };
 
 export class Builder {
   constructor(
@@ -24,10 +24,10 @@ export class Builder {
     private readonly timeoutMinutes: number,
   ) {}
 
-  async apks(commits: Commits, dir: string): Promise<void> {
+  async apks(commits: Commits, dir: string, inspectHead: (worktree: string) => Promise<void>): Promise<void> {
     await mkdir(dir, { recursive: true });
     await this.apk(commits.base, join(dir, "base.apk"));
-    await this.apk(commits.head, join(dir, "head.apk"));
+    await this.apk(commits.head, join(dir, "head.apk"), inspectHead);
     await writeFile(join(dir, "commits.json"), JSON.stringify(commits, null, 2));
   }
 
@@ -35,7 +35,11 @@ export class Builder {
     return (await this.git("diff", "--name-only", "--no-renames", commits.base, commits.head)).split("\n").filter(Boolean);
   }
 
-  async apk(commit: string, destination: string): Promise<void> {
+  async diff(commits: Commits, path: string): Promise<string> {
+    return this.git("diff", commits.base, commits.head, "--", path);
+  }
+
+  async apk(commit: string, destination: string, inspect?: (worktree: string) => Promise<void>): Promise<void> {
     const worktree = await mkdtemp(join(tmpdir(), "twinrun-build-"));
     await this.git("worktree", "add", "--detach", worktree, commit);
     try {
@@ -51,6 +55,7 @@ export class Builder {
       const apk = join(worktree, this.build.apk);
       if (!existsSync(apk)) throw new Error(`build.apk ${this.build.apk}: not found after the build at ${commit}`);
       await copyFile(apk, destination);
+      await inspect?.(worktree);
     } finally {
       await this.git("worktree", "remove", "--force", worktree);
     }

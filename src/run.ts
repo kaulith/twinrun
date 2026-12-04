@@ -8,6 +8,7 @@ import { Device } from "./device.js";
 import { Driver } from "./driver.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock, type Miss } from "./mock.js";
+import { parseSelection, type Selection } from "./selection.js";
 import { reasonLimit, renderReport, type ComparedRun, type RunResult, type ScreenResult } from "./report.js";
 
 export interface DriveOptions {
@@ -22,13 +23,14 @@ export interface DriveOptions {
 
 export async function drive(options: DriveOptions): Promise<ComparedRun> {
   const commits = await readBuilds(options.builds);
+  const selection = parseSelection(await readFile(join(options.builds, "selection.json"), "utf8"), options.config);
   const save = async (result: RunResult) => {
     await mkdir(options.out, { recursive: true });
     await writeFile(join(options.out, "result.json"), JSON.stringify(result, null, 2));
     await writeFile(join(options.out, "report.md"), renderReport(result, (crop) => crop));
   };
   try {
-    const result = await compareSides(options, commits);
+    const result = await compareSides(options, commits, selection);
     await save(result);
     return result;
   } catch (error) {
@@ -40,7 +42,8 @@ export async function drive(options: DriveOptions): Promise<ComparedRun> {
   }
 }
 
-async function compareSides({ config, serial, ca, builds, out, live }: DriveOptions, commits: Commits): Promise<ComparedRun> {
+async function compareSides({ config: configured, serial, ca, builds, out, live }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
+  const config = { ...configured, screens: selection.screens.map(({ id }) => configured.screens.find((screen) => screen.id === id)!) };
   const device = new Device(serial);
   const fingerprint = await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
@@ -66,7 +69,7 @@ async function compareSides({ config, serial, ca, builds, out, live }: DriveOpti
     const backend = live ? { hosts: config.backend.hosts, signInRequests: config.backend.signInRequests, har: recording } : config.backend;
     const before = await capture(await Mock.start(device, backend, live), "base", join(out, "base"));
     const after = await capture(await Mock.start(device, backend, live), "head", join(out, "head"));
-    return { backend: live ? "live" : "spec" in config.backend ? "spec" : config.backend.har ? "fixtures" : "none", ...(await compareScreens(config, before, after, out, commits)) };
+    return { backend: live ? "live" : "spec" in config.backend ? "spec" : config.backend.har ? "fixtures" : "none", ...(await compareScreens(selection, before, after, out, commits)), skipped: selection.skipped };
   } finally {
     await rm(scratch, { recursive: true });
   }
@@ -78,17 +81,17 @@ interface Captured {
   answeredLive: Miss[];
 }
 
-async function compareScreens(config: Config, before: Captured, after: Captured, out: string, commits: Commits): Promise<Omit<ComparedRun, "backend">> {
+async function compareScreens(selection: Selection, before: Captured, after: Captured, out: string, commits: Commits): Promise<Omit<ComparedRun, "backend" | "skipped">> {
   const screens: ScreenResult[] = [];
-  for (const [i, { id }] of config.screens.entries()) {
+  for (const [i, { id, evidence }] of selection.screens.entries()) {
     const comparison = compare(await readFile(before.screenshots[i]), await readFile(after.screenshots[i]));
     if (comparison.changed) {
       const crop = join("crops", `${id}.png`);
       await mkdir(join(out, "crops"), { recursive: true });
       await writeFile(join(out, crop), comparison.crop);
-      screens.push({ id, changed: true, pixels: comparison.pixels, crop });
+      screens.push({ id, evidence, changed: true, pixels: comparison.pixels, crop });
     } else {
-      screens.push({ id, changed: false });
+      screens.push({ id, evidence, changed: false });
     }
   }
   return {
