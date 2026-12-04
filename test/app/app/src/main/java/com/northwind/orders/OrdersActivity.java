@@ -23,6 +23,7 @@ public class OrdersActivity extends Activity {
         title.setTextSize(24);
         list.addView(title);
         setContentView(list);
+        if (getIntent().getData() != null) throw new IllegalStateException("Order 1042 has no lines");
         new Thread(() -> {
             String rows;
             try (InputStream body = new URL("https://api.northwind.example.com/v1/orders").openStream()) {
