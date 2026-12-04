@@ -1,0 +1,95 @@
+name: ai probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OLLAMA_VERSION: v0.40.17
+      OLLAMA_SHA256: 1df9d6228bac5a22e420b242708c0d10e5b886db97bab99d446a41760f4e79af
+      CLASSES: app/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: twinrun
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bwhtech/helpdesk_mobile
+          ref: a042be1dcafdb669b1a7739741b81fe8fa1c4261
+          path: app
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 17e540211b91896bfa0c45ee019e92b278612be7
+          path: main
+          persist-credentials: false
+      - run: npm ci && npm run build
+        working-directory: twinrun
+      - run: npm ci && npm run build
+        working-directory: main
+      - working-directory: app
+        run: |
+          cp app/google-services.json.sample app/google-services.json
+          time ./gradlew -q --no-daemon :app:compileDebugKotlin
+          sed "s|^  apk: .*|&\n  classes: [$CLASSES]|" ../twinrun/test/fixtures/dogfood.twinrun.yml > ../off.yml
+          mkdir -p .github && cp ../off.yml .github/twinrun.yml
+      - id: ai
+        working-directory: app
+        run: |
+          printf 'ai:\n' >> .github/twinrun.yml
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { localModelEndpoint, parseConfig } from "../twinrun/dist/config.js";
+            const { ai } = parseConfig(readFileSync(".github/twinrun.yml", "utf8"));
+            if (ai?.endpoint === localModelEndpoint && /^[\w.:/-]+$/.test(ai.model)) console.log(`model=${ai.model}`);
+          ' >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+      - id: ollama
+        if: steps.ai.outputs.model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ollama
+          key: ollama-${{ env.OLLAMA_VERSION }}-cpu
+      - if: steps.ai.outputs.model && steps.ollama.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ollama.tar.zst" "https://github.com/ollama/ollama/releases/download/$OLLAMA_VERSION/ollama-linux-amd64.tar.zst"
+          echo "$OLLAMA_SHA256  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c
+          mkdir -p ~/ollama
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C ~/ollama --wildcards --exclude='*cuda*' --exclude='*rocm*' --exclude='*vulkan*' --exclude='*mlx*'
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+      - if: steps.ai.outputs.model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ollama/models
+          key: ollama-model-${{ steps.ai.outputs.model }}
+      - if: steps.ai.outputs.model
+        run: |
+          OLLAMA_CONTEXT_LENGTH=8192 ~/ollama/bin/ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          timeout 30 sh -c 'until curl -sf http://127.0.0.1:11434/api/version > /dev/null; do sleep 1; done'
+          ~/ollama/bin/ollama pull "$MODEL" > /dev/null
+        env:
+          MODEL: ${{ steps.ai.outputs.model }}
+      - working-directory: app
+        run: |
+          time node ../twinrun/dist/cli.js select --base a042be1~1 --head a042be1 > ../on.json
+          cp ../off.yml .github/twinrun.yml
+          time node ../twinrun/dist/cli.js select --base a042be1~1 --head a042be1 > ../off.json
+          time node ../main/dist/cli.js select --base a042be1~1 --head a042be1 > ../main.json
+      - run: |
+          echo "--- ai on"; cat on.json
+          echo "--- ai off"; cat off.json
+          diff off.json main.json && echo "ai off equals main"
+
+      - if: always()
+        run: tail -n 30 "$RUNNER_TEMP/ollama.log" || true

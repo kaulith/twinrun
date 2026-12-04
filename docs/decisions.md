@@ -493,3 +493,17 @@ Centre in the box keeps a full-screen container out of the labels. A VLM caption
 would be AI on by default (D19) and the AI track owns the model (D44). Refines D25 and D26.
 Reverse if: the dump drifts from the screenshot on animated screens, or Maestro's own hierarchy
 becomes part of `takeScreenshot` output.
+
+**D47. AI is config `ai`, off when absent; `ai:` alone is the free model (`granite4:micro` through
+Ollama at `127.0.0.1:11434/v1`, started by Workflow A), `ai.endpoint` with `ai.model` is any
+OpenAI-compatible endpoint with `TWINRUN_AI_KEY` from the environment. The model ranks only the
+graph's configured hits, in Workflow A before the cap; a model failure is inconclusive.** Item 27
+(2026-12-04, `docs/research/notes/ai_drivers.md` section 10). Ranking belongs where the cap is
+applied, which is selection in Workflow A (D41); it has no secrets, so a keyed endpoint serves
+local runs, and the free path needs no key. Smoke screens and the `twinrun: all` label are not
+ranked, and a single hit makes no call. Weights come from the Actions cache (D44); a pull request
+reads its base branch's caches, so Workflow A also runs on `push` to the default branch with only
+the model steps, to keep them warm. On dogfood #92 the model ranks login first; with `ai` absent
+the selection is unchanged. Refines D10 and D19.
+Reverse if: inconclusive runs from the model outnumber the screens it lifts above the cap, or
+selection moves out of Workflow A.

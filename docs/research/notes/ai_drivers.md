@@ -315,3 +315,31 @@ the graph's order and reversed. Inputs, workflow and table in `spikes/s6/`; run 
 ### Gaps
 - Four PRs say nothing about ranking quality at scale; item 28's weekly recall is the measure.
 - Prompts past `num_ctx` were not tried.
+
+## 10. Item 27: the adjudicator in selection (2026-12-04)
+
+`selectScreens` sends the configured graph hits (graph order) and the PR's diff, cut at 16,000
+characters, to `<endpoint>/chat/completions` with a JSON schema whose ids are an enum; the ranking
+replaces the hop order before the cap, and each evidence string ends `ranked <n> by <model>`.
+Workflow A starts Ollama when config `ai` names no endpoint.
+
+### Cited Findings
+- Dogfood #92 at `a042be1`, `twinrun select` in CI (run 47379929001, `spikes/s6/select-probe.yml`):
+  with `ai:` the selection is login `ranked 1 by granite4:micro`, settings `ranked 2`, in 33.8 s
+  (the model's first load included); without it the output is byte for byte the output of `main`
+  before the change (`17e5402`), 1.3 s.
+- Ollama's OpenAI-compatible endpoint honoured `response_format` with `json_schema` and the server's
+  `OLLAMA_CONTEXT_LENGTH=8192`.
+- Workflow A on probe PR #13 (this repo, `ai:` on): a cold pull of `granite4:micro` took 12 min
+  (run 47382283826) and 7 min in a push run (47384913728); the PR run after it restored the
+  weights from its own ref's cache in 30 s and the pull check took 1 s (47384926785).
+- "Workflow runs can restore caches created in either the current branch or the default branch";
+  a pull request run also the base branch's, and a cache it creates is for its merge ref, which
+  "cannot be restored by the base branch or other pull requests"
+  ([dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)).
+  Seen here: the `ai-probe` branch found none of S6's `s6-probe` caches and pulled cold.
+- On `push`, Workflow A runs only the model steps (build and upload skipped) and saves the cache.
+
+### Inferences
+- An app that turns `ai` on adds `push` on its default branch to its twinrun workflow, so pull
+  requests restore the weights instead of pulling 2 GB each.
