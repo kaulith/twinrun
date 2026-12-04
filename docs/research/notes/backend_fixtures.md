@@ -269,3 +269,13 @@ ticket_detail by deep link, leaderboard.
 - Through mitmdump with `spikes/s1/dashboard.har` and curl: the ticket list served `{"data":[...]}`,
   then `{"data": []}`, then subjects five times over, then 500; `nope` got 400 and left `error`
   on; no miss lines.
+- On the S1 AVD (dogfood #95 base, `dashboard.har`), ticket list by `helpdesk://tickets`:
+  - Switched after sign in, all four scenarios looked identical to `default`. The app keeps
+    tickets in Room with a TTL (`TicketDao`, `CACHE_TTL_TICKETS`) and its sign in lands on the
+    dashboard, which fills that cache; the list never asked again.
+  - Switched before sign in, from a fresh install: `long-text` stretched every title (wrapped to
+    two lines, ellipsized on the third). `empty` and `error` failed the sign-in flow at "Resolved
+    today": sign in itself reads backend lists and needs them answered.
+  - So on a cache-first app whose sign in loads data, neither order reaches the list's empty or
+    error state. The node client must send `Host: twinrun.invalid`; the addon matches the Host
+    header, as everywhere else.

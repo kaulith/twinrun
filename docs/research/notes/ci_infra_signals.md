@@ -469,3 +469,6 @@ app's title, head enlarges it (`setTextSize(32)`).
   inconclusive publish. Drive run 47349776503 (PR #7) failed in publish with `open pull
   requests from kaulith:feat/skip-unaffected at de2e900...: 0, expected 1`: the PR merged before
   publish ran, so there was no PR left to comment on.
+- `2e2a6ce` maps publish's exit 2 the same way. Probe PR #8, closed as soon as Workflow A passed:
+  drive run 47354006502 green, publish logged `inconclusive: open pull requests from
+  kaulith:probe/closed-before-publish at 876c463...: 0, expected 1` and passed.
