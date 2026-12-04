@@ -2,6 +2,10 @@ name: twinrun drive
 
 on:
   workflow_call:
+    secrets:
+      TWINRUN_SIGN_IN:
+        description: "Test account for live mode, one MAESTRO_<NAME>=<value> per line"
+        required: false
 
 permissions: {}
 
@@ -64,6 +68,18 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Sign-in values for live mode
+        if: steps.plan.outputs.drive && github.event.workflow_run.head_repository.full_name == github.repository
+        env:
+          SIGN_IN: ${{ secrets.TWINRUN_SIGN_IN }}
+        run: |
+          printf '%s\n' "$SIGN_IN" | while IFS='=' read -r name value; do
+            [ -z "$name" ] && continue
+            case "$name" in
+              MAESTRO_[A-Z0-9_]*) echo "::add-mask::$value"; echo "$name=$value" >> "$GITHUB_ENV" ;;
+              *) echo "TWINRUN_SIGN_IN: line named $name, expected MAESTRO_<NAME>=<value>"; exit 1 ;;
+            esac
+          done
       - if: steps.plan.outputs.drive
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -74,7 +90,9 @@ jobs:
           emulator-build: 16740729
           disable-animations: false
           working-directory: app
-          script: node ../twinrun/dist/cli.js drive --serial emulator-5554 --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || [ $? -eq 2 ]
+          script: node ../twinrun/dist/cli.js drive --serial emulator-5554 --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" $LIVE || [ $? -eq 2 ]
+        env:
+          LIVE: ${{ github.event.workflow_run.head_repository.full_name == github.repository && secrets.TWINRUN_SIGN_IN != '' && '--live' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: twinrun-drive

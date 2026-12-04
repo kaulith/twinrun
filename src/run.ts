@@ -17,6 +17,7 @@ export interface DriveOptions {
   builds: string;
   out: string;
   live: boolean;
+  secrets: string[];
 }
 
 export async function drive(options: DriveOptions): Promise<ComparedRun> {
@@ -31,7 +32,10 @@ export async function drive(options: DriveOptions): Promise<ComparedRun> {
     await save(result);
     return result;
   } catch (error) {
-    if (error instanceof Inconclusive) await save({ base: { commit: commits.base }, head: { commit: commits.head }, inconclusive: error.message.slice(0, reasonLimit) });
+    if (error instanceof Inconclusive) {
+      const reason = options.secrets.reduce((message, secret) => message.replaceAll(secret, "***"), error.message);
+      await save({ base: { commit: commits.base }, head: { commit: commits.head }, inconclusive: reason.slice(0, reasonLimit) });
+    }
     throw error;
   }
 }

@@ -54,6 +54,7 @@ try {
     allowPositionals: true,
   });
   const command = positionals.join(" ");
+  const secrets = Object.entries(process.env).flatMap(([name, value]) => (name.startsWith("MAESTRO_") && value ? [value] : []));
   const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false } = values;
   for (const file of localFiles) {
     if (isAbsolute(file) || normalize(file).startsWith("..") || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
@@ -103,7 +104,7 @@ try {
     console.log(JSON.stringify(commits, null, 2));
   } else if (command === "drive" && serial && ca && builds && out) {
     new X509Certificate(readFileSync(ca));
-    console.log(JSON.stringify(await drive({ config: readConfig(), serial, ca, builds, out, live }), null, 2));
+    console.log(JSON.stringify(await drive({ config: readConfig(), serial, ca, builds, out, live, secrets }), null, 2));
   } else if (command === "run" && serial && ca && base && head && out) {
     new X509Certificate(readFileSync(ca));
     const config = readConfig();
@@ -111,7 +112,7 @@ try {
     const scratch = mkdtempSync(join(tmpdir(), "twinrun-run-"));
     try {
       await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).apks(commits, scratch);
-      console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out, live }), null, 2));
+      console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out, live, secrets }), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
     }
