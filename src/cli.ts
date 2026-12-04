@@ -14,6 +14,7 @@ import { Driver } from "./driver.js";
 import { GitHub } from "./github.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock } from "./mock.js";
+import { buildRegistry, readSources } from "./registry.js";
 import { parseResult, renderReport } from "./report.js";
 import { drive } from "./run.js";
 import { classify } from "./selection.js";
@@ -26,6 +27,7 @@ const usage = `usage: twinrun --version
        twinrun mock --serial <serial> --har <har> --backend-host <host>...
        twinrun capture --serial <serial> --screen <id>... --out <dir>   (from the app repo root)
        twinrun compare --base <png> --head <png> --out <png>
+       twinrun registry   (from the app repo root)
        twinrun classify --base <commit> --head <commit>   (from the app repo root)
        twinrun build --base <commit> --head <commit> --out <dir> [--local-file <path>...]   (from the app repo root)
        twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
@@ -93,6 +95,8 @@ try {
     const comparison = compare(readFileSync(base), readFileSync(head));
     if (comparison.changed) writeFileSync(out, comparison.crop);
     console.log(JSON.stringify({ ...comparison, crop: comparison.changed ? out : undefined }, null, 2));
+  } else if (command === "registry") {
+    console.log(JSON.stringify(buildRegistry(await readSources(process.cwd())), null, 2));
   } else if (command === "classify" && base && head) {
     const config = readConfig();
     const commits = { base: commit("--base", base), head: commit("--head", head) };
