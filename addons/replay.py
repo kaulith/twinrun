@@ -7,6 +7,7 @@ from mitmproxy import ctx, http, io
 
 SCENARIOS = ("default", "empty", "long-text", "error")
 CONTROL_HOST = "twinrun.invalid"
+PRISM_ERROR = "stoplight.io/prism/errors#"
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}")
 
 
@@ -22,6 +23,8 @@ class Replay:
         loader.add_option("misses", str, "misses.jsonl", "JSONL file, one line per unmatched request")
         loader.add_option("live", bool, False, "send a backend GET the recording lacks upstream once and pin its answer")
         loader.add_option("answered_live", str, "live.jsonl", "JSONL file, one line per request answered upstream")
+        loader.add_option("spec_server", str, "", "URL of a mock server generating backend answers from an OpenAPI document")
+        loader.add_option("spec_base_paths", Sequence[str], [], "path prefixes of the document's servers, cut before forwarding")
 
     def configure(self, updated: set[str]) -> None:
         if "har" in updated:
@@ -43,6 +46,15 @@ class Replay:
             flow.response = derive(response, self.scenario) if derived else response
             return
         backend = flow.request.pretty_host in ctx.options.backend_hosts
+        if ctx.options.spec_server and backend:
+            flow.metadata["spec"] = flow.request.pretty_url
+            path = flow.request.path
+            prefix = max((base for base in ctx.options.spec_base_paths if re.match(re.escape(base) + r"(/|\?|$)", path)), key=len, default="")
+            flow.request.http_version = "HTTP/1.1"
+            flow.request.authority = ""
+            flow.request.url = ctx.options.spec_server + path[len(prefix):]
+            flow.request.headers["host"] = f"{flow.request.host}:{flow.request.port}"
+            return
         if ctx.options.live and backend and flow.request.method == "GET":
             flow.metadata["pin"] = key(flow.request)
             return
@@ -50,6 +62,9 @@ class Replay:
         log(ctx.options.misses, {"method": flow.request.method, "url": flow.request.pretty_url, "backend": backend})
 
     def response(self, flow: http.HTTPFlow) -> None:
+        url = flow.metadata.pop("spec", None)
+        if url is not None and PRISM_ERROR in (flow.response.get_text(strict=False) or ""):
+            log(ctx.options.misses, {"method": flow.request.method, "url": url, "backend": True})
         pin = flow.metadata.pop("pin", None)
         if pin is not None:
             self.recordings[pin] = [flow.response.copy()]

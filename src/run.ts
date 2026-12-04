@@ -63,10 +63,10 @@ async function compareSides({ config, serial, ca, builds, out, live }: DriveOpti
   try {
     const recording = join(scratch, "recording.flows");
     if (live) await capture(await Mock.record(device, config.backend.hosts, recording), "base", join(scratch, "record"));
-    const backend = live ? { ...config.backend, har: recording } : config.backend;
+    const backend = live ? { hosts: config.backend.hosts, signInRequests: config.backend.signInRequests, har: recording } : config.backend;
     const before = await capture(await Mock.start(device, backend, live), "base", join(out, "base"));
     const after = await capture(await Mock.start(device, backend, live), "head", join(out, "head"));
-    return { backend: live ? "live" : config.backend.har ? "fixtures" : "none", ...(await compareScreens(config, before, after, out, commits)) };
+    return { backend: live ? "live" : "spec" in config.backend ? "spec" : config.backend.har ? "fixtures" : "none", ...(await compareScreens(config, before, after, out, commits)) };
   } finally {
     await rm(scratch, { recursive: true });
   }

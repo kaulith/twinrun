@@ -6,11 +6,12 @@ export interface Side {
   answeredLive: Miss[];
 }
 
-export type BackendMode = "live" | "fixtures" | "none";
+export type BackendMode = "live" | "fixtures" | "spec" | "none";
 
 const modes: Record<BackendMode, string> = {
   live: "Live: recorded from the backend on base, then replayed to both sides.",
   fixtures: "Fixtures: the committed HAR, replayed to both sides.",
+  spec: "Spec: answers generated from the committed OpenAPI document by Prism, the same for both sides.",
   none: "None: every backend request got 404.",
 };
 

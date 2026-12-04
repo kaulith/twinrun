@@ -11,7 +11,7 @@ export type Screen = { id: string; identity: Identity } & ({ deepLink: string } 
 export interface Config {
   app: { id: string };
   build: { command: string; apk: string; classes?: string[] };
-  backend: { hosts: string[]; har?: string; signInRequests: string[] };
+  backend: { hosts: string[]; signInRequests: string[] } & ({ har?: string } | { spec: string });
   ignore: string[];
   signIn?: string;
   screens: Screen[];
@@ -22,7 +22,8 @@ export function parseConfig(source: string): Config {
   const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "caps", "ignore"]);
   const app = mapping(root.app, "app", ["id"]);
   const build = mapping(root.build, "build", ["command", "apk", "classes"]);
-  const backend = mapping(root.backend, "backend", ["hosts", "har", "signInRequests"]);
+  const backend = mapping(root.backend, "backend", ["hosts", "har", "spec", "signInRequests"]);
+  if (backend.har !== undefined && backend.spec !== undefined) fail("backend", "needs at most one of har and spec");
   const caps = mapping(root.caps ?? {}, "caps", ["screens", "agentSteps", "timeoutMinutes"]);
   const screens = list(root.screens, "screens").map((value, i) => screen(value, `screens[${i}]`));
   const duplicate = screens.findIndex((s, i) => screens.findIndex((other) => other.id === s.id) !== i);
@@ -45,6 +46,7 @@ export function parseConfig(source: string): Config {
     backend: {
       hosts,
       ...(backend.har === undefined ? {} : { har: nonEmpty(backend.har, "backend.har") }),
+      ...(backend.spec === undefined ? {} : { spec: nonEmpty(backend.spec, "backend.spec") }),
       signInRequests,
     },
     ignore: root.ignore === undefined ? [] : list(root.ignore, "ignore").map((path, i) => nonEmpty(path, `ignore[${i}]`)),

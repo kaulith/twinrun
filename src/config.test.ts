@@ -35,3 +35,8 @@ test("a sign-in request on a host the backend does not declare fails", () => {
   const config = dogfood.replace(/^backend:\n/m, "backend:\n  signInRequests:\n    - https://support.example.com/api/method/frappe.auth.get_logged_user\n");
   assert.throws(() => parseConfig(config), { message: "backend.signInRequests[0]: host support.example.com is not in backend.hosts" });
 });
+
+test("a backend with both a HAR and an OpenAPI document fails", () => {
+  const config = dogfood.replace(/^backend:\n/m, "backend:\n  har: .github/twinrun/session.har\n  spec: openapi.yaml\n");
+  assert.throws(() => parseConfig(config), { message: "backend: needs at most one of har and spec" });
+});

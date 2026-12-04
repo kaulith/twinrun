@@ -3,8 +3,10 @@ import { once } from "node:events";
 import { closeSync, openSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import type { Config } from "./config.js";
 import type { Device } from "./device.js";
 import { Inconclusive } from "./inconclusive.js";
@@ -17,6 +19,8 @@ export interface Miss {
 }
 
 const port = 8080;
+const prismPort = 8081;
+const prismCli = createRequire(import.meta.url).resolve("@stoplight/prism-cli/dist/index.js");
 const replayAddon = fileURLToPath(new URL("../addons/replay.py", import.meta.url));
 const recordAddon = fileURLToPath(new URL("../addons/record.py", import.meta.url));
 
@@ -25,64 +29,92 @@ export interface Traffic {
   answeredLive: Miss[];
 }
 
+interface Server {
+  child: ChildProcess;
+  exited: Promise<unknown>;
+}
+
 export class Mock {
   private constructor(
     private readonly device: Device,
-    private readonly mitmdump: ChildProcess,
-    private readonly exited: Promise<unknown>,
+    private readonly processes: Server[],
     private readonly scratch: string,
   ) {}
 
   static async start(device: Device, backend: Config["backend"], live = false): Promise<Mock> {
-    return Mock.launch(device, backend.hosts, (scratch) => [
-      ["-s", replayAddon, "--set", `misses=${join(scratch, "misses.jsonl")}`, "--set", `answered_live=${join(scratch, "live.jsonl")}`],
-      backend.har === undefined ? [] : ["--set", `har=${backend.har}`],
-      backend.signInRequests.flatMap((url) => ["--set", `sign_in_requests=${url}`]),
-      live ? ["--set", "live=true"] : [],
-    ]);
+    return Mock.launch(device, backend.hosts, async (scratch, processes) => {
+      const spec = "spec" in backend ? await Mock.prism(backend.spec, scratch, processes) : [];
+      return [
+        ["-s", replayAddon, "--set", `misses=${join(scratch, "misses.jsonl")}`, "--set", `answered_live=${join(scratch, "live.jsonl")}`],
+        "har" in backend && backend.har !== undefined ? ["--set", `har=${backend.har}`] : [],
+        backend.signInRequests.flatMap((url) => ["--set", `sign_in_requests=${url}`]),
+        live ? ["--set", "live=true"] : [],
+        spec,
+      ];
+    });
   }
 
   static async record(device: Device, hosts: string[], recording: string): Promise<Mock> {
-    return Mock.launch(device, hosts, (scratch) => [["-s", recordAddon, "--set", `refused=${join(scratch, "misses.jsonl")}`, "--set", `recording=${recording}`]]);
+    return Mock.launch(device, hosts, async (scratch) => [["-s", recordAddon, "--set", `refused=${join(scratch, "misses.jsonl")}`, "--set", `recording=${recording}`]]);
   }
 
-  private static async launch(device: Device, hosts: string[], addon: (scratch: string) => string[][]): Promise<Mock> {
+  private static async prism(spec: string, scratch: string, processes: Server[]): Promise<string[]> {
+    const document = parse(await readFile(spec, "utf8")) as { servers?: unknown };
+    const servers = Array.isArray(document.servers) ? document.servers : [];
+    const basePaths = servers.flatMap((server) => {
+      const url = typeof server === "object" && server !== null ? (server as { url?: unknown }).url : undefined;
+      return typeof url === "string" ? [new URL(url, "http://server").pathname.replace(/\/$/, "")] : [];
+    });
+    const args = [prismCli, "mock", spec, "--dynamic", "--seed", "twinrun", "--host", "127.0.0.1", "--port", String(prismPort)];
+    processes.push(await serve("prism", process.execPath, args, "Prism is listening", join(scratch, "prism.log")));
+    return [["--set", `spec_server=http://127.0.0.1:${prismPort}`], basePaths.flatMap((path) => ["--set", `spec_base_paths=${path}`])].flat();
+  }
+
+  private static async launch(device: Device, hosts: string[], addon: (scratch: string, processes: Server[]) => Promise<string[][]>): Promise<Mock> {
     const scratch = await mkdtemp(join(tmpdir(), "twinrun-mock-"));
-    const log = join(scratch, "mitmdump.log");
     await writeFile(join(scratch, "misses.jsonl"), "");
     await writeFile(join(scratch, "live.jsonl"), "");
-    const output = openSync(log, "w");
-    const mitmdump = spawn(
-      "mitmdump",
-      [
-        ["--listen-host", "127.0.0.1", "-p", String(port), "--set", "connection_strategy=lazy"],
-        ...addon(scratch),
-        hosts.flatMap((host) => ["--set", `backend_hosts=${host}`]),
-      ].flat(),
-      { stdio: ["ignore", output, output], env: { ...process.env, PYTHONUNBUFFERED: "1" } },
-    );
-    closeSync(output);
-    const exited = once(mitmdump, "exit");
+    const processes: Server[] = [];
     try {
-      await until("mitmdump to listen", async () => mitmdump.exitCode !== null || (await readFile(log, "utf8")).includes("proxy listening"), 30);
-      if (mitmdump.exitCode !== null) throw new Inconclusive(`mitmdump exited: ${(await readFile(log, "utf8")).trim()}`);
+      const args = [["--listen-host", "127.0.0.1", "-p", String(port), "--set", "connection_strategy=lazy"], ...(await addon(scratch, processes)), hosts.flatMap((host) => ["--set", `backend_hosts=${host}`])].flat();
+      processes.push(await serve("mitmdump", "mitmdump", args, "proxy listening", join(scratch, "mitmdump.log")));
       await device.useProxy(`10.0.2.2:${port}`);
     } catch (error) {
-      mitmdump.kill("SIGINT");
-      await exited;
+      await stopAll(processes);
       await rm(scratch, { recursive: true });
       throw error;
     }
-    return new Mock(device, mitmdump, exited, scratch);
+    return new Mock(device, processes, scratch);
   }
 
   async stop(): Promise<Traffic> {
     await this.device.clearProxy();
-    this.mitmdump.kill("SIGINT");
-    await this.exited;
+    await stopAll(this.processes);
     const lines = async (name: string) => (await readFile(join(this.scratch, name), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line) as Miss);
     const traffic = { misses: await lines("misses.jsonl"), answeredLive: await lines("live.jsonl") };
     await rm(this.scratch, { recursive: true });
     return traffic;
+  }
+}
+
+async function serve(name: string, command: string, args: string[], ready: string, log: string): Promise<Server> {
+  const output = openSync(log, "w");
+  const child = spawn(command, args, { stdio: ["ignore", output, output], env: { ...process.env, PYTHONUNBUFFERED: "1" } });
+  closeSync(output);
+  const started = { child, exited: once(child, "exit") };
+  try {
+    await until(`${name} to listen`, async () => child.exitCode !== null || (await readFile(log, "utf8")).includes(ready), 30);
+    if (child.exitCode !== null) throw new Inconclusive(`${name} exited: ${(await readFile(log, "utf8")).trim()}`);
+  } catch (error) {
+    await stopAll([started]);
+    throw error;
+  }
+  return started;
+}
+
+async function stopAll(processes: Server[]): Promise<void> {
+  for (const { child, exited } of [...processes].reverse()) {
+    if (child.exitCode === null) child.kill("SIGINT");
+    await exited;
   }
 }
