@@ -56,3 +56,8 @@ test("a result with screens and an inconclusive reason fails", () => {
   const result = { base: side, head: side, screens: [], inconclusive: "screen orders: Element not found" };
   assert.throws(() => parseResult(JSON.stringify(result)), { message: "result.json: expected screens or inconclusive, not both" });
 });
+
+test("an unaffected run says no screens were affected", () => {
+  const report = renderReport({ base: { commit: "3bc40b6" }, head: { commit: "3391968" }, unaffected: true }, (crop) => crop);
+  assert.match(report, /\n\nNo screens affected: every changed file is docs, tests, CI or listed under `ignore`\.\n$/);
+});
