@@ -1,0 +1,60 @@
+name: s6 probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: qwen3:4b-instruct-2507-q4_K_M
+            think: default
+          - model: qwen3:1.7b
+            think: "false"
+          - model: granite4:micro
+            think: default
+    env:
+      MODEL: ${{ matrix.model }}
+      THINK: ${{ matrix.think }}
+      OLLAMA_VERSION: v0.40.17
+      OLLAMA_SHA256: 1df9d6228bac5a22e420b242708c0d10e5b886db97bab99d446a41760f4e79af
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - run: nproc && free -g
+      - id: ollama
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ollama
+          key: ollama-${{ env.OLLAMA_VERSION }}-cpu
+      - if: steps.ollama.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o ollama.tar.zst "https://github.com/ollama/ollama/releases/download/$OLLAMA_VERSION/ollama-linux-amd64.tar.zst"
+          echo "$OLLAMA_SHA256  ollama.tar.zst" | sha256sum -c
+          tar --zstd -tf ollama.tar.zst | cut -d/ -f1-4 | sort -u
+          mkdir -p ~/ollama
+          tar --zstd -xf ollama.tar.zst -C ~/ollama --wildcards --exclude='*cuda*' --exclude='*rocm*' --exclude='*vulkan*' --exclude='*mlx*'
+          rm ollama.tar.zst
+          du -sh ~/ollama
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ollama/models
+          key: ollama-model-${{ matrix.model }}
+      - run: |
+          ~/ollama/bin/ollama serve > ~/ollama.log 2>&1 &
+          timeout 30 sh -c 'until curl -sf http://127.0.0.1:11434/api/version; do sleep 1; done'
+      - run: time ~/ollama/bin/ollama pull "$MODEL"
+      - run: time node spikes/s6/rank.mjs "$MODEL" "$THINK" spikes/s6/inputs/pr-92.json spikes/s6/inputs/pr-95.json spikes/s6/inputs/pr-99.json spikes/s6/inputs/pr-100.json
+      - if: always()
+        run: tail -n 40 ~/ollama.log

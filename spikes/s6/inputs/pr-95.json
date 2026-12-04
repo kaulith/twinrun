@@ -1,0 +1,11 @@
+{
+  "pr": 95,
+  "commit": "3391968",
+  "diff": "diff --git a/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/leaderboard/LeaderboardScreen.kt b/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/leaderboard/LeaderboardScreen.kt\nindex 63cb4b2..447a72b 100644\n--- a/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/leaderboard/LeaderboardScreen.kt\n+++ b/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/leaderboard/LeaderboardScreen.kt\n@@ -291,7 +291,10 @@ private fun AgentRow(agent: AgentPerformance) {\n             horizontalArrangement = Arrangement.spacedBy(Spacing.md)\n         ) {\n             RankBadge(agent.rank)\n-            InitialsAvatar(name = agent.agentName)\n+            InitialsAvatar(\n+                name = agent.agentName,\n+                isSelected = agent.isCurrentUser || agent.rank <= 3\n+            )\n             Column(modifier = Modifier.weight(1f)) {\n                 Text(\n                     text = agent.agentName,\n",
+  "candidates": [
+    {
+      "id": "leaderboard",
+      "chain": "LeaderboardScreen.kt"
+    }
+  ]
+}

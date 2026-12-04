@@ -1,0 +1,15 @@
+{
+  "pr": 92,
+  "commit": "a042be1",
+  "diff": "diff --git a/app/src/main/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepository.kt b/app/src/main/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepository.kt\nindex de3095e..ab43599 100644\n--- a/app/src/main/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepository.kt\n+++ b/app/src/main/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepository.kt\n@@ -100,7 +100,9 @@ class FrappeAuthRepository(\n         saveSession()\n         apiServiceProvider.invalidate()\n         return try {\n-            Result.Success(loadSignedInUser())\n+            val user = loadSignedInUser()\n+            deviceRegistration.registerNow()\n+            Result.Success(user)\n         } catch (e: Exception) {\n             if (isNewProfile) credentialsManager.removeProfile() else credentialsManager.clearSession()\n             previousProfileId?.let(::useProfile)\ndiff --git a/app/src/test/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepositoryTest.kt b/app/src/test/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepositoryTest.kt\nindex 308b2f4..b46ba52 100644\n--- a/app/src/test/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepositoryTest.kt\n+++ b/app/src/test/java/io/github/kaulith/helpdeskanalytics/data/repository/FrappeAuthRepositoryTest.kt\n@@ -110,6 +110,26 @@ class FrappeAuthRepositoryTest {\n         assertEquals(\"token key:secret\", credentials.getAuthToken())\n     }\n \n+    @Test\n+    fun `signing in again registers the device it unregistered on the way`() = runBlocking {\n+        credentials.saveCredentials(\"https://support.frappe.io\", \"key\", \"secret\")\n+        service.user = UserDto(\"ann@x.io\", \"Ann\", \"ann@x.io\", emptyList())\n+        var isRegistered = true\n+        val repository = repository(object : DeviceRegistration {\n+            override suspend fun unregisterCurrentDevice() {\n+                isRegistered = false\n+            }\n+\n+            override fun registerNow() {\n+                isRegistered = true\n+            }\n+        })\n+\n+        repository.validateCredentials(\"https://support.frappe.io\", \"key\", \"secret\")\n+\n+        assertTrue(isRegistered)\n+    }\n+\n     @Test\n     fun `signing in with API keys replaces the OAuth session of the site`() = runBlocking {\n         credentials.saveOAuthLogin(\"https://support.frappe.io\", \"client\", \"access\", \"refresh\")\n",
+  "candidates": [
+    {
+      "id": "login",
+      "chain": "LoginScreen.kt <- LoginViewModel.kt <- AuthRepository.kt <- FrappeAuthRepository.kt"
+    },
+    {
+      "id": "settings",
+      "chain": "SettingsScreen.kt <- SettingsViewModel.kt <- AuthRepository.kt <- FrappeAuthRepository.kt"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "pr": 100,
+  "commit": "b379f83",
+  "diff": "diff --git a/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/components/AgentChip.kt b/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/components/AgentChip.kt\nindex 3bd7d5d..bd46c49 100644\n--- a/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/components/AgentChip.kt\n+++ b/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/components/AgentChip.kt\n@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement\n import androidx.compose.foundation.layout.Row\n import androidx.compose.foundation.layout.padding\n import androidx.compose.foundation.layout.size\n-import androidx.compose.foundation.shape.RoundedCornerShape\n import androidx.compose.material3.Icon\n import androidx.compose.material3.MaterialTheme\n import androidx.compose.material3.Text\n@@ -20,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight\n import androidx.compose.ui.text.style.TextOverflow\n import androidx.compose.ui.unit.dp\n import io.github.kaulith.helpdeskanalytics.domain.model.Agent\n+import io.github.kaulith.helpdeskanalytics.ui.theme.FrappeRadius\n import io.github.kaulith.helpdeskanalytics.ui.theme.Spacing\n \n /** Shows which agent the app is acting as, and opens the picker to switch. */\n@@ -30,7 +30,7 @@ fun AgentChip(\n     modifier: Modifier = Modifier,\n ) {\n     val cs = MaterialTheme.colorScheme\n-    val shape = RoundedCornerShape(9999.dp)\n+    val shape = FrappeRadius.full\n     Row(\n         modifier = modifier\n             .padding(end = Spacing.sm)\ndiff --git a/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/tickets/TicketDetailScreen.kt b/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/tickets/TicketDetailScreen.kt\nindex f803a7d..729da13 100644\n--- a/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/tickets/TicketDetailScreen.kt\n+++ b/app/src/main/java/io/github/kaulith/helpdeskanalytics/ui/screens/tickets/TicketDetailScreen.kt\n@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width\n import androidx.compose.foundation.horizontalScroll\n import androidx.compose.foundation.rememberScrollState\n import androidx.compose.foundation.shape.CircleShape\n-import androidx.compose.foundation.shape.RoundedCornerShape\n import androidx.compose.foundation.verticalScroll\n import androidx.compose.material.icons.Icons\n import androidx.compose.material.icons.automirrored.outlined.ArrowBack\n@@ -738,8 +737,8 @@ private fun AttachmentStrip(attachments: List<Attachment>) {\n             Column(\n                 modifier = Modifier\n                     .fillMaxWidth()\n-                    .clip(RoundedCornerShape(12.dp))\n-                    .border(1.dp, cs.outlineVariant, RoundedCornerShape(12.dp))\n+                    .clip(FrappeRadius.md)\n+                    .border(1.dp, cs.outlineVariant, FrappeRadius.md)\n                     .clickable(\n                         role = Role.Button,\n                         onClickLabel = openLabel,\n",
+  "candidates": [
+    {
+      "id": "ticket_detail",
+      "chain": "TicketDetailScreen.kt"
+    },
+    {
+      "id": "tickets",
+      "chain": "MainScreen.kt <- AgentChip.kt"
+    },
+    {
+      "id": "reports",
+      "chain": "MainScreen.kt <- AgentChip.kt"
+    },
+    {
+      "id": "analytics",
+      "chain": "MainScreen.kt <- AgentChip.kt"
+    },
+    {
+      "id": "leaderboard",
+      "chain": "MainScreen.kt <- AgentChip.kt"
+    },
+    {
+      "id": "settings",
+      "chain": "MainScreen.kt <- AgentChip.kt"
+    },
+    {
+      "id": "report_builder",
+      "chain": "MainScreen.kt <- AgentChip.kt"
+    },
+    {
+      "id": "dashboard",
+      "chain": "MainScreen.kt <- AgentChip.kt"
+    }
+  ]
+}
