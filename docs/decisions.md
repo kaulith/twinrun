@@ -352,3 +352,13 @@ minutes a scenario. Three config lines did it: `error` reached the list's error 
 and its "after sign in"; the per-app cost is one list, next to D20's test account.
 Reverse if: typical apps need more than a handful of entries, or a sign-in request also carries
 screen data a scenario should change.
+
+**D36. Live mode is switched on by the workflow, not detected: `--live` when the pull request's head
+repository is the base repository and `TWINRUN_SIGN_IN` is set; the secret carries `MAESTRO_` lines,
+masked and exported to the drive job only; the sign-in flow reads them through `typeof` fallbacks.**
+Item 18 (2026-12-04, `docs/research/notes/backend_fixtures.md`, section 10). The CLI cannot tell a
+fork from a same-repo run, so the workflow decides from the event (D20's same-repo rule). Maestro
+lets a flow's `env:` block win over the shell, so defaults move into the expression. Inconclusive
+reasons drop every `MAESTRO_` value before they become public. Refines D20.
+Reverse if: GitHub starts sharing secrets with fork `workflow_run` jobs differently, or Maestro
+changes its precedence so shell values win over `env:`.

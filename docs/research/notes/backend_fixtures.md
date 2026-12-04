@@ -299,3 +299,29 @@ ticket_detail by deep link, leaderboard.
   through the product mock: `long-text` stretched every title, `error` showed "Couldn't load
   tickets" with Retry, `empty` served `[]` and the list stayed on its skeleton (the app finding
   above, passed to the app-assurance session).
+
+## 10. Item 18: live mode in `twinrun run` and Workflow B (2026-12-04)
+
+- Product: `addons/record.py` (S7's, unchanged in behaviour) and the live pin inside
+  `addons/replay.py` (`live` option, `live.jsonl`). `drive --live` runs a record pass on base into
+  a scratch `recording.flows` (removed after, never in `--out`), then base and head replay it with
+  the pin on. `result.json` and the comment name the mode (`live`, `fixtures`, `none`) and list
+  requests answered live per side.
+- Maestro precedence, tried on the S1 AVD: a flow's `env:` block beats a `MAESTRO_` variable from
+  the shell (an `assertTrue` on the value failed with the shell set). A fallback inside the
+  expression works both ways: `'${typeof MAESTRO_SITE_URL === "undefined" ? "<default>" :
+  MAESTRO_SITE_URL}'` (quoted, since `: ` inside breaks the YAML). So an app's sign-in flow takes
+  its test account through such expressions, never an `env:` default.
+- Workflow B: the reusable `drive.yml` takes an optional secret `TWINRUN_SIGN_IN`, one
+  `MAESTRO_<NAME>=<value>` per line. Only when the PR's head repository is the base repository,
+  a step masks each value and exports it to the job, and the drive gets `--live`; a fork PR gets
+  neither and replays the committed HAR. The CLI redacts every `MAESTRO_` value from an
+  inconclusive reason before it reaches `result.json` and the public comment, since Maestro's
+  failure line can quote typed text.
+- Local, dogfood #95 against `helpdesk-mb.fsn.frappe.cloud` with the existing Keychain key: exit 0
+  in 258 s with both builds, the leaderboard avatars the only diff (18,590 pixels), 0 backend
+  misses. The key was found in no output, Maestro run directory or temp file afterwards.
+- The dogfood's ticket screens were bound to dev.localhost data (ticket 0253, "SLA trend demo 6");
+  they became the list by deep link and the first ticket in it. On `develop`, fixtures mode 172 s,
+  live mode 242 s, both exit 0.
+- twinrun probe PR #9 (no secret): run green, comment says "None: every backend request got 404."
