@@ -11,7 +11,7 @@ test("a changed screen shows its evidence and crop, an unchanged one is listed w
       base: sideWithoutMisses,
       head: sideWithoutMisses,
       screens: [
-        { id: "order_detail", evidence: "OrderDetailScreen.kt, hop 0", changed: true, pixels: 1204, crop: "crops/order_detail.png" },
+        { id: "order_detail", evidence: "OrderDetailScreen.kt, hop 0", changed: true, pixels: 1204, crop: "crops/order_detail.png", labels: [] },
         { id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: false },
       ],
       skipped: [],
@@ -44,7 +44,7 @@ test("a miss URL with a newline stays inside its code span", () => {
 
 test("a result whose crop lies outside crops/<id>.png fails", () => {
   const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174", misses: [], answeredLive: [], crashes: [] };
-  const result = { backend: "fixtures", base: side, head: side, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true, pixels: 1204, crop: "../.github/workflows/orders.png" }], skipped: [] };
+  const result = { backend: "fixtures", base: side, head: side, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true, pixels: 1204, crop: "../.github/workflows/orders.png", labels: [] }], skipped: [] };
   assert.throws(() => parseResult(JSON.stringify(result)), {
     message: "result.json screens[0]: expected changed false alone, or changed true with whole pixels above 0 and crop crops/orders.png",
   });
@@ -82,4 +82,10 @@ test("a crash on head is listed under its side", () => {
   const head = { ...sideWithoutMisses, crashes: [{ kind: "crash" as const, summary: "java.lang.IllegalStateException: Order 1042 has no lines (OrdersActivity.java:27)" }] };
   const report = renderReport({ backend: "none", base: sideWithoutMisses, head, screens: [], skipped: [] }, (crop) => crop);
   assert.match(report, /## Crashes and ANRs\n\nRead from the device's event log, by side\.\n\n- base: 0\n- head: 1\n {2}- crash `java\.lang\.IllegalStateException: Order 1042 has no lines \(OrdersActivity\.java:27\)`\n/);
+});
+
+test("a changed screen names the texts in its changed box and the side that shows them", () => {
+  const screen = { id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true as const, pixels: 1204, crop: "crops/orders.png", labels: [{ text: "Alfreds Futterkiste", side: "both" as const }, { text: "Shipped", side: "head" as const }] };
+  const report = renderReport({ backend: "none", base: sideWithoutMisses, head: sideWithoutMisses, screens: [screen], skipped: [] }, (crop) => crop);
+  assert.match(report, /\n\nIn the changed box: `Alfreds Futterkiste`, `Shipped` \(head only\)\.\n/);
 });

@@ -125,6 +125,11 @@ export class Device {
     return this.useProxy(":0");
   }
 
+  async hierarchy(): Promise<string> {
+    await this.shell("uiautomator dump /sdcard/twinrun-hierarchy.xml");
+    return this.adb("exec-out", "cat", "/sdcard/twinrun-hierarchy.xml");
+  }
+
   async clearCrashes(): Promise<void> {
     await this.adb("logcat", "-c", "-b", "events");
   }

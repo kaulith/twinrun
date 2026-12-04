@@ -6,6 +6,7 @@ import { compare } from "./compare.js";
 import type { Config } from "./config.js";
 import { Device, type Crash } from "./device.js";
 import { Driver } from "./driver.js";
+import { regionLabels } from "./hierarchy.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock, type Backend, type Miss } from "./mock.js";
 import { parseSelection, type Selection } from "./selection.js";
@@ -55,7 +56,10 @@ async function compareSides({ config: configured, serial, ca, builds, out, live,
       await device.installClean(config.app.id, join(builds, `${side}.apk`));
       if (config.signIn) await driver.signIn(config.signIn);
       await mkdir(dir, { recursive: true });
-      for (const screen of config.screens) screenshots.push(await driver.capture(screen, dir));
+      for (const screen of config.screens) {
+        screenshots.push(await driver.capture(screen, dir));
+        await writeFile(join(dir, `${screen.id}.xml`), await device.hierarchy());
+      }
     } catch (error) {
       await mock.stop();
       const stopped = await crashes();
@@ -100,7 +104,9 @@ async function compareScreens(selection: Selection, before: Captured, after: Cap
       const crop = join("crops", `${id}.png`);
       await mkdir(join(out, "crops"), { recursive: true });
       await writeFile(join(out, crop), comparison.crop);
-      screens.push({ id, evidence, changed: true, pixels: comparison.pixels, crop });
+      const hierarchy = (screenshot: string) => readFile(screenshot.replace(/\.png$/, ".xml"), "utf8");
+      const labels = regionLabels(await hierarchy(before.screenshots[i]), await hierarchy(after.screenshots[i]), comparison.region);
+      screens.push({ id, evidence, changed: true, pixels: comparison.pixels, crop, labels });
     } else {
       screens.push({ id, evidence, changed: false });
     }

@@ -1,4 +1,5 @@
 import type { Crash } from "./device.js";
+import type { Label } from "./hierarchy.js";
 import type { Miss } from "./mock.js";
 
 export interface Side {
@@ -18,7 +19,7 @@ const modes: Record<BackendMode, string> = {
   none: "None: every backend request got 404.",
 };
 
-export type ScreenResult = { id: string; evidence: string } & ({ changed: false } | { changed: true; pixels: number; crop: string });
+export type ScreenResult = { id: string; evidence: string } & ({ changed: false } | { changed: true; pixels: number; crop: string; labels: Label[] });
 
 export interface ComparedRun {
   backend: BackendMode;
@@ -58,6 +59,7 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   for (const screen of screens) {
     if (screen.changed) {
       lines.push("", `## ${screen.id}`, "", `Selected by ${code(screen.evidence)}.`, "", `Pixel diff: ${screen.pixels} pixels changed. Base, head and diff:`, "", `![${screen.id}](${imageUrl(screen.crop)})`);
+      if (screen.labels.length > 0) lines.push("", `In the changed box: ${screen.labels.map(({ text, side }) => `${code(text)}${side === "both" ? "" : ` (${side} only)`}`).join(", ")}.`);
     }
   }
   const unchanged = screens.filter((screen) => !screen.changed);
@@ -149,14 +151,25 @@ function requests(value: unknown, at: string): Miss[] {
 }
 
 function screen(value: unknown, at: string): ScreenResult {
-  const { id, evidence, changed, pixels, crop } = record(value, at);
+  const { id, evidence, changed, pixels, crop, labels } = record(value, at);
   if (typeof id !== "string" || !/^[\w-]+$/.test(id)) fail(`${at}.id`, "expected only letters, digits, _ and -");
   if (typeof evidence !== "string") fail(`${at}.evidence`, "expected text");
-  if (changed === false && pixels === undefined && crop === undefined) return { id, evidence, changed };
+  if (changed === false && pixels === undefined && crop === undefined && labels === undefined) return { id, evidence, changed };
   if (changed !== true || typeof pixels !== "number" || !Number.isInteger(pixels) || pixels < 1 || crop !== `crops/${id}.png`) {
     fail(at, `expected changed false alone, or changed true with whole pixels above 0 and crop crops/${id}.png`);
   }
-  return { id, evidence, changed, pixels, crop };
+  return {
+    id,
+    evidence,
+    changed,
+    pixels,
+    crop,
+    labels: list(labels, `${at}.labels`).map((item, i) => {
+      const { text, side } = record(item, `${at}.labels[${i}]`);
+      if (typeof text !== "string" || text.length > 100 || (side !== "both" && side !== "base" && side !== "head")) fail(`${at}.labels[${i}]`, "expected text of at most 100 characters and side both, base or head");
+      return { text, side };
+    }),
+  };
 }
 
 function record(value: unknown, at: string): Record<string, unknown> {
