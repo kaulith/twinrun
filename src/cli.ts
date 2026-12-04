@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync,
 import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize } from "node:path";
 import { parseArgs } from "node:util";
+import { Adjudicator } from "./adjudicate.js";
 import { Analyzer } from "./analyzer.js";
 import { Builder, type Commits } from "./build.js";
 import { compare } from "./compare.js";
@@ -69,12 +70,13 @@ try {
       throw new Error(`--local-file ${file}: expected a file inside this checkout`);
     }
   }
+  const adjudicator = (config: Config) => config.ai && new Adjudicator(config.ai.endpoint, config.ai.model, process.env.TWINRUN_AI_KEY);
   const buildSides = async (config: Config, commits: Commits, dir: string): Promise<boolean> => {
     const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
     const files = classify(await builder.changedFiles(commits), config.ignore);
     if (files.every((file) => file.kind === "ignored")) return false;
     await builder.apks(commits, dir, async (worktree) => {
-      const selection = await selectScreens(worktree, files, config, new Analyzer(java), (path) => builder.diff(commits, path), all);
+      const selection = await selectScreens(worktree, files, config, new Analyzer(java), (path) => builder.diff(commits, path), all, adjudicator(config));
       writeFileSync(join(dir, "selection.json"), JSON.stringify(selection, null, 2));
       const classes = config.build.classes?.map((directory) => join(worktree, directory));
       writeFileSync(join(dir, "models.json"), classes ? await new Analyzer(java).models(classes) : "[]");
@@ -118,7 +120,7 @@ try {
     const commits = { base: commit("--base", base), head: commit("--head", head) };
     const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
     const files = classify(await builder.changedFiles(commits), config.ignore);
-    console.log(JSON.stringify(await selectScreens(process.cwd(), files, config, new Analyzer(java), (path) => builder.diff(commits, path), all), null, 2));
+    console.log(JSON.stringify(await selectScreens(process.cwd(), files, config, new Analyzer(java), (path) => builder.diff(commits, path), all, adjudicator(config)), null, 2));
   } else if (command === "classify" && base && head) {
     const config = readConfig();
     const commits = { base: commit("--base", base), head: commit("--head", head) };

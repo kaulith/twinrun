@@ -85,6 +85,18 @@ test("screens the graph reaches are picked by hop, and the cap skips the rest", 
   });
 });
 
+test("a ranking orders the graph's screens before the cap and names its model", () => {
+  const reached = [{ id: "order_detail", hop: 0, chain: ["OrderRow.kt"] }, { id: "orders", hop: 1, chain: ["OrdersScreen.kt", "OrderRow.kt"] }, { id: "invoices", hop: 1, chain: ["InvoicesScreen.kt", "OrderRow.kt"] }];
+  const ranking = { model: "granite4:micro", ids: ["invoices", "order_detail", "orders"] };
+  assert.deepEqual(pickScreens({ files: code, reached, ranking, config, all: false }), {
+    screens: [
+      { id: "invoices", evidence: "InvoicesScreen.kt <- OrderRow.kt, hop 1, ranked 1 by granite4:micro" },
+      { id: "order_detail", evidence: "OrderRow.kt, hop 0, ranked 2 by granite4:micro" },
+    ],
+    skipped: [{ id: "orders", reason: "over the cap of 2: OrdersScreen.kt <- OrderRow.kt, hop 1, ranked 3 by granite4:micro" }],
+  });
+});
+
 test("a global change selects the smoke set before what the graph reached", () => {
   const files = classify(["app/build.gradle.kts", "app/src/main/java/com/northwind/orders/OrderRow.kt"], []);
   const reached = [{ id: "invoices", hop: 0, chain: ["InvoicesScreen.kt"] }];
