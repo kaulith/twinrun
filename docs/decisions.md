@@ -374,3 +374,18 @@ included, since a key grep reaches the files that use them. Globs follow git's p
 test; #115 (Gradle only) global; a `ui/theme/Color.kt` edit global; #113 (README) ignored.
 Reverse if: apps keep their theme outside `ui/theme`, or unknown types make most PRs global; then a
 config list of global paths.
+
+**D38. The screen registry is read from source text, not bytecode: `NavHost` blocks give
+`composable` destinations (string routes resolved through string templates, `object` constructor
+arguments and `const val`; type-safe routes by class), the first project composable called in a
+destination is its entry, a destination whose entry hosts a `NavHost` or calls a nav graph
+function is a container; nav XML fragments add screens; manifest activities only when neither
+exists.** Item 23 (2026-12-04). A screen id is the route up to `/` or `?` (snake case of a route
+class, the XML `android:id`), and a config screen joins its registry entry by that id. Every
+deep link is kept; anything not resolved is listed under `unresolved`, never guessed. Bytecode
+keeps no call order inside the destination lambda and turns route constants into getter calls,
+so source is the shorter path. On the dogfood at `629bb9c` the output equals
+`spikes/s3/registry.json` (identity selectors aside), in 0.08s; develop gives the same nine
+screens and one container. Refines D10 and D18.
+Reverse if: an app's routes come from code the text rules cannot follow (computed routes,
+generated graphs), often enough that `unresolved` stays non-empty on typical apps.
