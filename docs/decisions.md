@@ -433,3 +433,17 @@ reaches nothing still drives the smoke set: #92 shows a no-screen change can car
 D10 and D12.
 Reverse if: smoke runs dominate typical PRs (unknown types or unreached code), or a label is not
 a good enough opt-in for a full run; then a per-run budget instead of the cap.
+
+**D42. S8 passed: response bodies built from an app's Retrofit methods and Gson fields, filled with
+seeded fakes by field name, carry a Retrofit and Gson app through sign in to a populated dashboard
+and ticket list with no recording and no crash; model mode (item 21) goes ahead, read from the
+built classes with ClassGraph.** S8 (2026-12-04, `docs/research/notes/backend_fixtures.md`, section
+12, `spikes/s8/`). Every path, verb and response type came from the class files (suspend functions
+through their `Continuation` argument, generic wrappers bound to their type arguments); the field
+name picks the fake (email, date, time zone, status, name). One fake by field name was missing
+(`time_zone`) and turned the dashboard into its error state, never a crash: wrong fakes show as an
+app's error layout, which the comment already reports. Untyped rows (`List<JsonObject>`) come out as
+`{}`. The dogfood app has since moved to Ktor and kotlinx.serialization (#111), which declare no
+path per type; the spike ran on #95's base, the last build of the old stack. Refines D20.
+Reverse if: typical Retrofit apps crash on generated bodies, or the per-field rules grow per app;
+then model mode stays a fallback behind spec mode.

@@ -365,3 +365,36 @@ ticket_detail by deep link, leaderboard.
   keeps 8080.
 - Not covered: Swagger 2.0 `basePath`, server URL variables (`{version}`), derived scenarios (D21)
   on Prism's answers, and sign in against a document with `security`.
+
+## 12. S8: responses from the app's models (2026-12-04)
+
+- Target: the dogfood develop (`478c111`) uses Ktor and kotlinx.serialization since #111
+  (`0d952a3`); Ktor calls build paths in code, so no declaration ties a path to a type. The spike
+  ran on #95's base `3bc40b6` (Retrofit 2 and Gson), the S1 network security config laid over it,
+  the zero-valued `google-services.json` from the dogfood's twinrun build command.
+- `spikes/s8/Models.java` (Java 21 source launcher, ClassGraph 4.8.196 from `analyzer/`) scans the
+  debug classes: interfaces whose methods carry `retrofit2.http.GET/POST/PUT/PATCH/DELETE` give the
+  verb and path; a suspend function's type is the argument of its last `Continuation` parameter;
+  generic wrappers (`FrappeListResponse<T>`) are bound to their arguments; Gson `@SerializedName`
+  gives each key. 23 endpoints from 5 interfaces, in under a second. Lists get five items; `Map`,
+  `JsonObject` and `JsonElement` get `{}`.
+- Fakes by field name, seeded by a counter: email for `*email*`, `user`, `owner`, `sender`,
+  `raised_by`, `commented_by`, `contact`; Frappe datetime for `*date*`, `creation`, `modified`,
+  `timestamp`, `*_on`, `*_by` (so `response_by` is a date, `raised_by` an email); `UTC` for
+  `time_zone`; a URL for `*_url` and `*image*`; `status` and `priority` cycle common words; people
+  for `*_name`; four-digit ids for `name` and `id`; ticket-like sentences otherwise; numbers 1 to 9
+  or hours in seconds.
+- `spikes/s8/models.py` answers a declared backend request by verb and path template (`{x}` one
+  segment, query ignored), 404 and a miss line otherwise.
+- On the S1 AVD, mock on port 8090 (8080 held by an unrelated dev server), the existing sign-in
+  flow with made-up keys: first pass signed in and the dashboard showed "Couldn't load dashboard":
+  `time_zone` held a sentence and the app's time zone parse failed every ticket. With the
+  `time_zone` rule: sign in passed (its last step asserts "Resolved today"), the dashboard showed
+  "Hi, Mei", average response 4.4 hrs and resolution 3.6 hrs, the ticket list five tickets with ids,
+  subjects, status and priority chips and "1w ago". 0 backend misses, the crash buffer empty on
+  both passes. Sign in 49 s.
+- Weak spots: every list item spends the same number of seeds, so all five tickets came out
+  "Closed" and "Low" and the dashboard's Open count is 0 (the seed should key on the item index);
+  dates sit a week back, so "this week" counts are 0; `_assign` is a JSON list inside a string and
+  got a sentence (the app catches it); `get_list` rows are untyped and come out empty; the deep link
+  `helpdesk://tickets` did nothing on a running app, so the list was opened from its tab.
