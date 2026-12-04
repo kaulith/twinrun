@@ -225,3 +225,31 @@ Proposed pipeline (all inference, built on the findings above):
 
 ### Gaps
 - Not prototyped: end-to-end timing on GitHub-hosted runners, behaviour with Flutter/React Native apps, and Android 17 CT impact. These need a spike before committing to the design.
+
+## 8. S7: record on base, replay both sides, pin head's new GETs (2026-12-04)
+
+Dogfood debug builds of #95 (base `3bc40b6`, head `3391968`) and a probe head (`0a87e4e`, a
+local commit on top of #95 whose `siteTimeZone` also calls `get_count?doctype=HD Team`), against
+`dev.localhost` on `frappe-dev-bench`, through `spikes/s7/` on the S1 AVD. Screens: dashboard,
+ticket_detail by deep link, leaderboard.
+
+- Record pass (`record.py` after `remap.py`): only GETs to declared backend hosts go upstream;
+  every other backend request gets 403 and every non-backend host 404, both logged; only the
+  backend GETs that went upstream are kept, as mitmproxy flows, `authorization`, `cookie` and
+  `set-cookie` dropped. Base, signed in with a real Administrator key: 32 GETs kept, all 200, no
+  auth header left; 98 refused, all to other hosts (81 Firebase installations, 12 Crashlytics
+  settings, 5 GitHub releases); the app made no backend write on these screens.
+- A write while recording: a POST `frappe.client.insert` (a ToDo) sent through the record proxy
+  with the real key got 403, was logged as blocked, was not kept, and no ToDo was created on the
+  site in the following minutes.
+- Replay (`live.py` before `remap.py`, so keys use the URL the app asked for): base, #95 head and
+  the probe head each signed in with the real key and captured from the recording. Backend
+  misses: 0, 0 and 0. Record against base replay: 0 pixels on all three screens. Base against
+  head: dashboard and ticket_detail 0, leaderboard 18,767 (the three avatars, as before). The
+  probe's dashboard and ticket screens matched base too.
+- Probe GET: requested 3 times over the probe pass (one per app process); 1 went upstream
+  (`live.jsonl`, status 200) and the other 2 were served from the pin.
+- Time: record pass 59 s, each replay pass 58 to 59 s, all including sign in. Recording adds one
+  pass to a drive, about a minute here; D12's 20 minutes is not at risk.
+- Not covered: OAuth sign in (still API key), a backend down during recording, a head-only write
+  (404 with a miss line, as today), and a head GET whose live answer differs between runs.

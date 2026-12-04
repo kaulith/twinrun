@@ -450,3 +450,22 @@ app's title, head enlarges it (`setTextSize(32)`).
 - A clear that fires after the gate passes is still possible in principle; the capture clock
   assertion and the side-end fingerprint turn it into inconclusive.
 - Comment length and other-host miss URLs in `result.json` (carried from item 13) are open.
+
+## 12. Item 15a: an inconclusive drive reaches the comment (2026-12-04)
+
+- `reactivecircus/android-emulator-runner` v2.38.0 (`src/script-parser.ts`, `src/main.ts` at
+  `a421e43`) splits `script` on newlines and runs each line with `sh -c`, failing the step on a
+  non-zero exit. So `twinrun drive ... || [ $? -eq 2 ]` turns exit 2 (inconclusive) into a passing
+  step while exit 1 (bad input or a bug) still fails it.
+- `drive` writes `result.json` before rethrowing an `Inconclusive`, holding both commits and the
+  reason (cut at 4,096 characters). The drive job uploads it as before; the publish job parses it
+  as untrusted (`inconclusive` and `screens` never both) and renders the reason inside a fenced
+  block, backticks percent-encoded so the reason cannot close the fence or mention anyone.
+- Test PR #6 (sample app throws in `onCreate`): Workflow A green; Workflow B run 47349180222
+  green; comment `7413741998` by `github-actions[bot]` reads "Inconclusive: nothing was compared"
+  with `screen orders: Assertion is false: "Orders" is visible`. Maestro reports the crash as the
+  identity assertion failing, not as a crash (item 29 names crashes).
+- Still red: a failure outside `twinrun drive` (emulator boot, tool download), and an
+  inconclusive publish. Drive run 47349776503 (PR #7) failed in publish with `open pull
+  requests from kaulith:feat/skip-unaffected at de2e900...: 0, expected 1`: the PR merged before
+  publish ran, so there was no PR left to comment on.

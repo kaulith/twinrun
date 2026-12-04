@@ -1,0 +1,27 @@
+app:
+  id: io.github.kaulith.helpdeskanalytics
+build:
+  command: >-
+    sed -e 's/YOUR_MOBILESDK_APP_ID/1:000000000000:android:0000000000000000/'
+    -e 's/YOUR_FIREBASE_ANDROID_API_KEY/A00000000000000000000000000000000000000/'
+    app/google-services.json.sample > app/google-services.json
+    && ./gradlew :app:assembleDebug
+  apk: app/build/outputs/apk/debug/app-debug.apk
+backend:
+  hosts:
+    - dev.localhost
+signIn: .github/twinrun/flows/sign_in.yaml
+screens:
+  - id: dashboard
+    flow: .github/twinrun/flows/dashboard.yaml
+    identity:
+      text: Resolved today
+  - id: ticket_detail
+    deepLink: helpdesk://ticket/0253
+    identity:
+      text: Ticket ID
+  - id: leaderboard
+    flow: .github/twinrun/flows/leaderboard.yaml
+    identity:
+      text: Ranking
+      selected: true
