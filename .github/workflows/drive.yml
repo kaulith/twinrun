@@ -63,7 +63,7 @@ jobs:
           emulator-build: 16740729
           disable-animations: false
           working-directory: app
-          script: node ../twinrun/dist/cli.js drive --serial emulator-5554 --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out"
+          script: node ../twinrun/dist/cli.js drive --serial emulator-5554 --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || [ $? -eq 2 ]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: twinrun-drive

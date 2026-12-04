@@ -1,12 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readBuilds } from "./build.js";
+import { readBuilds, type Commits } from "./build.js";
 import { compare } from "./compare.js";
 import type { Config } from "./config.js";
 import { Device } from "./device.js";
 import { Driver } from "./driver.js";
+import { Inconclusive } from "./inconclusive.js";
 import { Mock } from "./mock.js";
-import { renderReport, type RunResult, type ScreenResult } from "./report.js";
+import { reasonLimit, renderReport, type ComparedRun, type RunResult, type ScreenResult } from "./report.js";
 
 export interface DriveOptions {
   config: Config;
@@ -16,8 +17,24 @@ export interface DriveOptions {
   out: string;
 }
 
-export async function drive({ config, serial, ca, builds, out }: DriveOptions): Promise<RunResult> {
-  const commits = await readBuilds(builds);
+export async function drive(options: DriveOptions): Promise<ComparedRun> {
+  const commits = await readBuilds(options.builds);
+  const save = async (result: RunResult) => {
+    await mkdir(options.out, { recursive: true });
+    await writeFile(join(options.out, "result.json"), JSON.stringify(result, null, 2));
+    await writeFile(join(options.out, "report.md"), renderReport(result, (crop) => crop));
+  };
+  try {
+    const result = await compareSides(options, commits);
+    await save(result);
+    return result;
+  } catch (error) {
+    if (error instanceof Inconclusive) await save({ base: { commit: commits.base }, head: { commit: commits.head }, inconclusive: error.message.slice(0, reasonLimit) });
+    throw error;
+  }
+}
+
+async function compareSides({ config, serial, ca, builds, out }: DriveOptions, commits: Commits): Promise<ComparedRun> {
   const device = new Device(serial);
   const fingerprint = await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
@@ -51,8 +68,5 @@ export async function drive({ config, serial, ca, builds, out }: DriveOptions): 
       screens.push({ id, changed: false });
     }
   }
-  const result = { base: { commit: commits.base, misses: before.misses }, head: { commit: commits.head, misses: after.misses }, screens };
-  await writeFile(join(out, "result.json"), JSON.stringify(result, null, 2));
-  await writeFile(join(out, "report.md"), renderReport(result, (crop) => crop));
-  return result;
+  return { base: { commit: commits.base, misses: before.misses }, head: { commit: commits.head, misses: after.misses }, screens };
 }

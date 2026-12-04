@@ -118,7 +118,7 @@ try {
     if (result.head.commit !== head) throw new Error(`result.json head.commit ${result.head.commit}, expected ${head}`);
     const github = new GitHub(repo, token);
     const pr = await github.pullRequestAt(branch, head);
-    const crops = result.screens.flatMap((screen) => (screen.changed ? [screen.crop] : []));
+    const crops = "inconclusive" in result ? [] : result.screens.flatMap((screen) => (screen.changed ? [screen.crop] : []));
     const urls = await github.uploadCrops(Object.fromEntries(crops.map((crop) => [crop, readFileSync(join(out, crop))])));
     const body = renderReport(result, (crop) => urls[crop]);
     console.log(JSON.stringify({ comment: await github.upsertComment(pr, body) }, null, 2));

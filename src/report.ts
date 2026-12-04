@@ -7,14 +7,29 @@ export interface Side {
 
 export type ScreenResult = { id: string; changed: false } | { id: string; changed: true; pixels: number; crop: string };
 
-export interface RunResult {
+export interface ComparedRun {
   base: Side;
   head: Side;
   screens: ScreenResult[];
 }
 
-export function renderReport({ base, head, screens }: RunResult, imageUrl: (crop: string) => string): string {
-  const lines = ["# twinrun", "", `Base \`${base.commit}\`, head \`${head.commit}\`.`];
+export interface InconclusiveRun {
+  base: { commit: string };
+  head: { commit: string };
+  inconclusive: string;
+}
+
+export type RunResult = ComparedRun | InconclusiveRun;
+
+export const reasonLimit = 4096;
+
+export function renderReport(result: RunResult, imageUrl: (crop: string) => string): string {
+  const lines = ["# twinrun", "", `Base \`${result.base.commit}\`, head \`${result.head.commit}\`.`];
+  if ("inconclusive" in result) {
+    lines.push("", "Inconclusive: nothing was compared. Reason:", "", "```", result.inconclusive.replace(/`/g, encodeURIComponent), "```");
+    return `${lines.join("\n")}\n`;
+  }
+  const { base, head, screens } = result;
   for (const screen of screens) {
     if (screen.changed) {
       lines.push("", `## ${screen.id}`, "", `Pixel diff: ${screen.pixels} pixels changed. Base, head and diff:`, "", `![${screen.id}](${imageUrl(screen.crop)})`);
@@ -38,15 +53,25 @@ export function parseResult(source: string): RunResult {
   } catch {
     fail("", "expected JSON");
   }
-  const { base, head, screens } = record(value, "");
+  const { base, head, screens, inconclusive } = record(value, "");
+  if (inconclusive !== undefined) {
+    if (typeof inconclusive !== "string" || inconclusive.length === 0 || inconclusive.length > reasonLimit) fail("inconclusive", `expected text of 1 to ${reasonLimit} characters`);
+    if (screens !== undefined) fail("", "expected screens or inconclusive, not both");
+    return { base: { commit: commit(base, "base") }, head: { commit: commit(head, "head") }, inconclusive };
+  }
   return { base: side(base, "base"), head: side(head, "head"), screens: list(screens, "screens").map((item, i) => screen(item, `screens[${i}]`)) };
 }
 
-function side(value: unknown, at: string): Side {
-  const { commit, misses } = record(value, at);
+function commit(value: unknown, at: string): string {
+  const { commit } = record(value, at);
   if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) fail(`${at}.commit`, "expected 40 hex digits");
+  return commit;
+}
+
+function side(value: unknown, at: string): Side {
+  const { misses } = record(value, at);
   return {
-    commit,
+    commit: commit(value, at),
     misses: list(misses, `${at}.misses`).map((item, i) => {
       const { method, url, backend } = record(item, `${at}.misses[${i}]`);
       if (typeof method !== "string" || typeof url !== "string" || typeof backend !== "boolean") fail(`${at}.misses[${i}]`, "expected a method, a url and a backend flag");

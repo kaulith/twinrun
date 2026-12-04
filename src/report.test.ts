@@ -45,3 +45,14 @@ test("a result whose crop lies outside crops/<id>.png fails", () => {
     message: "result.json screens[0]: expected changed false alone, or changed true with whole pixels above 0 and crop crops/orders.png",
   });
 });
+
+test("an inconclusive run shows its reason in a code block a backtick cannot close", () => {
+  const report = renderReport({ base: { commit: "3bc40b6" }, head: { commit: "3391968" }, inconclusive: "screen orders: ```\n@northwind/reviewers" }, (crop) => crop);
+  assert.match(report, /Inconclusive: nothing was compared\. Reason:\n\n```\nscreen orders: %60%60%60\n@northwind\/reviewers\n```\n$/);
+});
+
+test("a result with screens and an inconclusive reason fails", () => {
+  const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174" };
+  const result = { base: side, head: side, screens: [], inconclusive: "screen orders: Element not found" };
+  assert.throws(() => parseResult(JSON.stringify(result)), { message: "result.json: expected screens or inconclusive, not both" });
+});
