@@ -293,3 +293,9 @@ ticket_detail by deep link, leaderboard.
   - No generic rule picked those three: every request the sign in made, the ticket list included,
     came in the same flow. Taking all of them keeps the list on recorded data; taking the prefix
     before the first data request worked here only because the split was read by hand.
+- The user's call: config lists them. `backend.signInRequests` (`92b58e9`) holds URLs without query
+  on a declared host; the addon serves those as recorded in every scenario. With the dogfood's
+  three and the sign-in flow ending on the bottom navigation, from a fresh install per scenario
+  through the product mock: `long-text` stretched every title, `error` showed "Couldn't load
+  tickets" with Retry, `empty` served `[]` and the list stayed on its skeleton (the app finding
+  above, passed to the app-assurance session).

@@ -340,3 +340,15 @@ other hosts keeps third-party tokens out of a recording (item 15's gitleaks find
 D13.
 Reverse if: an app's read path needs a POST (GraphQL, search endpoints), then an allowlist of
 read-only POSTs in config; or a live head answer changes between runs of the same PR.
+
+**D35. A scenario pass starts from a fresh install with the scenario on from the first request;
+`backend.signInRequests` lists the URLs that keep their recorded answers so sign in still works, and
+the sign-in flow ends on an assertion that needs no backend data.** Item 17 (2026-12-04, the user's
+call, `docs/research/notes/backend_fixtures.md`, section 9). Switching after sign in, as D21 said,
+showed the dogfood's cached list in every scenario (Room, filled while sign in lands on the
+dashboard). Scenario on from launch broke sign in for `empty` and `error`. No generic rule split
+auth from data: the list loads inside the same sign in; a search for the set would cost about three
+minutes a scenario. Three config lines did it: `error` reached the list's error state. Refines D21
+and its "after sign in"; the per-app cost is one list, next to D20's test account.
+Reverse if: typical apps need more than a handful of entries, or a sign-in request also carries
+screen data a scenario should change.
