@@ -105,7 +105,7 @@ jobs:
         with:
           name: twinrun-drive
           path: ${{ runner.temp }}/out
-      - run: node twinrun/dist/cli.js comment --out "$RUNNER_TEMP/out" --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --head "$HEAD"
+      - run: node twinrun/dist/cli.js comment --out "$RUNNER_TEMP/out" --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --head "$HEAD" || [ $? -eq 2 ]
         env:
           BRANCH: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
           HEAD: ${{ github.event.workflow_run.head_sha }}
