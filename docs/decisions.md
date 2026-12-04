@@ -472,3 +472,24 @@ enum in the JSON schema) or is dropped. Temperature 0 and seed 0 gave the same r
 rerun. Refines D19.
 Reverse if: item 28's recall shows granite's ranking below the graph's order, or another
 permissive model passes S6 at similar speed with complete replies.
+
+**D45. Crashes and ANRs come from the device's `events` log buffer (`am_crash`, `am_anr`), cleared
+before each side's install and read after its screens, filtered to the app's processes; they are
+listed by side in the comment, and a side whose capture fails with a crash names the crash before
+the driver's reason.** Item 29 (2026-12-04, `docs/research/notes/ci_infra_signals.md`, section 13).
+`am_crash` already holds the exception class, message, file and line, so nothing parses a stack
+trace; `am_anr` holds the reason, kept up to its first ` (`. The shell user can clear the buffer, so
+no root and no time window is needed to tell base from head. Summaries pass the same `MAESTRO_`
+redaction as inconclusive reasons. No AI: the event names the crash. Refines D33.
+Reverse if: a target writes crashes the events buffer misses (a native crash with no `am_crash`
+line, a process outside the app id), then Maestro's crash reports (2.7.0) or the `crash` buffer.
+
+**D46. The view hierarchy is `uiautomator dump`, taken after each screen's capture flow on both
+sides and kept next to its screenshot; a changed screen is labelled with the texts and content
+descriptions of the nodes centred in its changed box, each marked as on both sides or on one; no
+caption model.** Item 31 (2026-12-04, `docs/research/notes/visual_review_reporting.md`, section 9).
+The dump took 2 s against 6 s for `maestro hierarchy` and ran fine right after a Maestro run.
+Centre in the box keeps a full-screen container out of the labels. A VLM caption stays out: it
+would be AI on by default (D19) and the AI track owns the model (D44). Refines D25 and D26.
+Reverse if: the dump drifts from the screenshot on animated screens, or Maestro's own hierarchy
+becomes part of `takeScreenshot` output.

@@ -472,3 +472,22 @@ app's title, head enlarges it (`setTextSize(32)`).
 - `2e2a6ce` maps publish's exit 2 the same way. Probe PR #8, closed as soon as Workflow A passed:
   drive run 47354006502 green, publish logged `inconclusive: open pull requests from
   kaulith:probe/closed-before-publish at 876c463...: 0, expected 1` and passed.
+
+## 13. Item 29: crashes and ANRs by side (2026-12-04)
+
+- On the S1 AVD (API 35), `adb shell am crash com.northwind.orders` on the running sample app: the
+  `crash` buffer got the `FATAL EXCEPTION` block; the `events` buffer got one line,
+  `am_crash: [pid,uid,process,flags,exception class,message,file,line,recover]`, then
+  `am_proc_died`. `adb logcat -c -b events` works as the shell user.
+- ANR: a scratch build whose title sleeps 20 s on tap, tapped twice: `am_anr: [user,pid,process,
+  flags,Input dispatching timed out (<window> is not responding. Waited 5008ms for MotionEvent(...)
+  ...)]`; no ANR dialog took focus. Read through `Device.crashes`:
+  `{"kind":"anr","summary":"Input dispatching timed out"}`; after `clearCrashes`, `[]`.
+- Product: per side, `clearCrashes` before install, `crashes(appId)` after the screens (process name
+  equal to the app id or starting with `<app id>:`); summaries redacted like reasons, at most 300
+  characters; listed per side under "Crashes and ANRs" when any side has one; on a failed capture
+  the reason starts `<side>: the app stopped: crash ...`.
+- Locally, sample app head throwing `IllegalStateException("Order 1042 has no lines")` when opened
+  from a link (`probe/crash`): `twinrun run` exit 2 in 46 s, reason `head: the app stopped: crash
+  java.lang.IllegalStateException: Order 1042 has no lines (OrdersActivity.java:26); screen orders:
+  Assertion is false: "Orders" is visible`. CI probe kaulith/twinrun#12 carries the same change.

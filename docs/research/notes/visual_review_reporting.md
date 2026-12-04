@@ -300,3 +300,17 @@ Unsolved: native (non-RN) affected-screen detection, reaching deep screens deter
   miss list grows with the app's requests.
 - The marker match does not check the author; a comment that starts with the marker, written by
   anyone, is the one edited.
+
+## 9. Item 31: hierarchy per screen per side, labels on the changed box (2026-12-04)
+
+- On the S1 AVD right after a Maestro run: `adb shell uiautomator dump` 2 s, standard XML
+  (`text`, `content-desc`, `bounds="[l,t][r,b]"`, entities such as `&#129351;` for emoji);
+  `maestro hierarchy` 6 s, JSON. The dump is used, then read back with `exec-out cat`.
+- Labels: nodes whose centre falls inside the diff's changed box (D26's region, before the 32 px
+  crop margin is applied twice), text first, else content description, deduplicated, at most 20,
+  each marked `both`, `base` or `head`; the comment prints "In the changed box: ...", one-side texts
+  marked "(head only)" or "(base only)".
+- Dogfood #95 in model mode (D43): exit 0 in 126 s, leaderboard labelled `ML`, `LM`, `PN`, the three
+  generated agents whose avatars changed; both XMLs sit next to the PNGs in the run's output.
+- Not built: a VLM caption of the flagged region (optional in the roadmap); region labels for more
+  than one box per screen (D26 draws one box).
