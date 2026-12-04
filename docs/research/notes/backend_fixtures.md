@@ -332,3 +332,36 @@ ticket_detail by deep link, leaderboard.
   deleted after) got "Fixtures: the committed HAR", leaderboard 18,494 pixels. Both closed.
 - Item 17's empty state rechecked on develop `ad08a77`: the ticket list still stays on its
   skeleton with 0 backend misses; sent to the app-assurance session.
+
+## 11. Item 19: spec mode through Prism (2026-12-04)
+
+- Prism 5.16.0 (2026-07-17): `LICENSE` in the npm tarball is Apache-2.0; its 181 installed packages
+  are MIT, Apache-2.0, ISC, BSD-2/3, BlueOak-1.0.0 and 0BSD, the six with no `license` field
+  (`compute-gcd`, `validate.io-*`) carry an MIT `LICENSE` file. 69 MB installed. The GitHub
+  release has no assets, so it comes through npm. `npm audit` lists 8 advisories in its tree;
+  Prism only listens on 127.0.0.1 for the emulator and reads the default branch's document.
+- Matching, tried with curl against `prism mock` on a sample document whose server is
+  `https://api.northwind.example.com/v1`: `/v1/orders` gets `NO_PATH_MATCHED_ERROR` 404, `/orders`
+  answers; `__server=<url>` checks the server but still wants the path without its prefix. An
+  operation with a `security` requirement and no credential gets a generated 401
+  (`UNAUTHORIZED`); a bad path parameter 422; another method 405. Every generated error is
+  `application/problem+json` with a `type` under `https://stoplight.io/prism/errors#`.
+- Answers: static (default) gives one array item from `example` values, else `0` and `string`.
+  `--dynamic --seed twinrun` gives arrays of several items (at least `minItems`) of lorem text and
+  ignores examples; the same request gets the same answer, in one process and across two processes
+  that asked in a different order. json-schema-faker adds random extra properties unless the
+  document says `additionalProperties: false`.
+- Product: `backend.spec` in config; the mock starts Prism (8081) before mitmdump, the replay addon
+  sends each declared backend request it has no recording for to Prism with the longest server
+  path cut, as HTTP/1.1 with a `Host` header (an HTTP/2 client's request reached Prism without one:
+  first a hang, then 400), and logs Prism's generated errors as backend misses under the URL the
+  app asked for. Offline through mitmdump with an HTTP/2 curl: the orders list twice, the same
+  bytes; `/v1/customers` a 404 logged as a backend miss.
+- Device, the sample app (`test/app`, now `GET /v1/orders` with its document at
+  `test/app/openapi.yaml`) on the S1 AVD: `twinrun run --base origin/main --head HEAD` exit 0 in
+  44 s, mode `spec`, head shows five orders under its title, base (no request yet) its title only,
+  0 backend misses. Head against head: unchanged, 0 backend misses, 28 s. Port 8080 was held by an
+  unrelated dev server, so this ran from a `dist/` whose mock port was edited to 8090; the source
+  keeps 8080.
+- Not covered: Swagger 2.0 `basePath`, server URL variables (`{version}`), derived scenarios (D21)
+  on Prism's answers, and sign in against a document with `security`.

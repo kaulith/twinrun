@@ -402,3 +402,17 @@ PRs `twinrun select` gives the same screens, hops and chains as `spikes/s3/resul
 in about 0.65s each with JVM start. Refines D11.
 Reverse if: the source launcher's start time matters at scale, or the analyzer outgrows one file;
 then a jar built in CI.
+
+**D40. Spec mode is `backend.spec`, an OpenAPI document named in config, never searched for; the
+mock forwards every declared backend request to Prism 5.16.0 (`--dynamic --seed twinrun`) on port
+8081, with the document's server path cut, and logs Prism's own errors as backend misses.** Item 19
+(2026-12-04, `docs/research/notes/backend_fixtures.md`, section 11). Prism matches the document's
+paths without the server prefix (`/v1/orders` is a 404, `/orders` answers), so the replay addon
+cuts it. Static answers hold one array item built from examples; seeded dynamic answers fill
+`minItems` and more, the same across processes and request order, so base and head see the same
+data. A config field like `backend.har` beats a search, which would have to choose between a
+backend's document and a third party's. `har` and `spec` together are refused. Prism is an npm
+dependency (Apache-2.0, 181 packages, all permissive, 69 MB) so `npm ci` pins it by the lockfile;
+it has no release binaries. Refines D20.
+Reverse if: typical documents need examples kept over generated values (then static mode), or
+Prism's security check (401 with no credential) blocks apps whose sign in is skipped in spec mode.
