@@ -20,7 +20,7 @@ public class OrdersActivity extends Activity {
         list.setGravity(Gravity.CENTER);
         TextView title = new TextView(this);
         title.setText("Orders");
-        title.setTextSize(24);
+        title.setTextSize(28);
         list.addView(title);
         setContentView(list);
         new Thread(() -> {
