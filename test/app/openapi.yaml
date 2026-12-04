@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info:
+  title: Northwind Orders
+  version: "1.0"
+servers:
+  - url: https://api.northwind.example.com/v1
+paths:
+  /orders:
+    get:
+      summary: Open and shipped orders
+      responses:
+        "200":
+          description: Orders, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                minItems: 3
+                items:
+                  $ref: "#/components/schemas/Order"
+components:
+  schemas:
+    Order:
+      type: object
+      required: [id, customer, status]
+      properties:
+        id:
+          type: integer
+        customer:
+          type: string
+        status:
+          type: string
+          enum: [open, shipped]

@@ -6,6 +6,7 @@ build:
 backend:
   hosts:
     - api.northwind.example.com
+  spec: test/app/openapi.yaml
 screens:
   - id: orders
     deepLink: northwind://orders
