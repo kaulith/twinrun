@@ -1,6 +1,9 @@
 name: twinrun
 
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [ai-workflow-probe]
 
 permissions:
   contents: read
