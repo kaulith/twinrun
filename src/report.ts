@@ -3,11 +3,21 @@ import type { Miss } from "./mock.js";
 export interface Side {
   commit: string;
   misses: Miss[];
+  answeredLive: Miss[];
 }
+
+export type BackendMode = "live" | "fixtures" | "none";
+
+const modes: Record<BackendMode, string> = {
+  live: "Live: recorded from the backend on base, then replayed to both sides.",
+  fixtures: "Fixtures: the committed HAR, replayed to both sides.",
+  none: "None: every backend request got 404.",
+};
 
 export type ScreenResult = { id: string; changed: false } | { id: string; changed: true; pixels: number; crop: string };
 
 export interface ComparedRun {
+  backend: BackendMode;
   base: Side;
   head: Side;
   screens: ScreenResult[];
@@ -47,13 +57,20 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   }
   const unchanged = screens.filter((screen) => !screen.changed).map((screen) => screen.id);
   if (unchanged.length > 0) lines.push("", "## Unchanged", "", unchanged.join(", "));
-  lines.push("", "## Backend misses", "", "Requests the HAR did not answer, by side.", "");
+  lines.push("", "## Backend", "", modes[result.backend], "", "Requests nothing answered, by side.", "");
   for (const [name, side] of [["base", base], ["head", head]] as const) {
     const backend = side.misses.filter((miss) => miss.backend);
     lines.push(`- ${name}: ${backend.length} to the backend, ${side.misses.length - backend.length} to other hosts`);
-    lines.push(...backend.map((miss) => `  - \`${[miss.method, miss.url].map((part) => part.replace(/[`\s]/g, encodeURIComponent)).join(" ")}\``));
+    lines.push(...backend.map(request));
+  }
+  for (const [name, side] of [["base", base], ["head", head]] as const) {
+    if (side.answeredLive.length > 0) lines.push("", `Answered live on ${name}, missing from the recording:`, "", ...side.answeredLive.map((miss) => request(miss).trimStart()));
   }
   return `${lines.join("\n")}\n`;
+}
+
+function request({ method, url }: Miss): string {
+  return `  - \`${[method, url].map((part) => part.replace(/[`\s]/g, encodeURIComponent)).join(" ")}\``;
 }
 
 export function parseResult(source: string): RunResult {
@@ -63,7 +80,7 @@ export function parseResult(source: string): RunResult {
   } catch {
     fail("", "expected JSON");
   }
-  const { base, head, screens, inconclusive, unaffected } = record(value, "");
+  const { backend, base, head, screens, inconclusive, unaffected } = record(value, "");
   if (unaffected !== undefined) {
     if (unaffected !== true || screens !== undefined || inconclusive !== undefined) fail("", "expected unaffected true alone");
     return { base: { commit: commit(base, "base") }, head: { commit: commit(head, "head") }, unaffected };
@@ -73,7 +90,13 @@ export function parseResult(source: string): RunResult {
     if (screens !== undefined) fail("", "expected screens or inconclusive, not both");
     return { base: { commit: commit(base, "base") }, head: { commit: commit(head, "head") }, inconclusive };
   }
-  return { base: side(base, "base"), head: side(head, "head"), screens: list(screens, "screens").map((item, i) => screen(item, `screens[${i}]`)) };
+  if (typeof backend !== "string" || !(backend in modes)) fail("backend", `expected one of ${Object.keys(modes).join(", ")}`);
+  return {
+    backend: backend as BackendMode,
+    base: side(base, "base"),
+    head: side(head, "head"),
+    screens: list(screens, "screens").map((item, i) => screen(item, `screens[${i}]`)),
+  };
 }
 
 function commit(value: unknown, at: string): string {
@@ -83,15 +106,16 @@ function commit(value: unknown, at: string): string {
 }
 
 function side(value: unknown, at: string): Side {
-  const { misses } = record(value, at);
-  return {
-    commit: commit(value, at),
-    misses: list(misses, `${at}.misses`).map((item, i) => {
-      const { method, url, backend } = record(item, `${at}.misses[${i}]`);
-      if (typeof method !== "string" || typeof url !== "string" || typeof backend !== "boolean") fail(`${at}.misses[${i}]`, "expected a method, a url and a backend flag");
-      return { method, url, backend };
-    }),
-  };
+  const { misses, answeredLive } = record(value, at);
+  return { commit: commit(value, at), misses: requests(misses, `${at}.misses`), answeredLive: requests(answeredLive, `${at}.answeredLive`) };
+}
+
+function requests(value: unknown, at: string): Miss[] {
+  return list(value, at).map((item, i) => {
+    const { method, url, backend } = record(item, `${at}[${i}]`);
+    if (typeof method !== "string" || typeof url !== "string" || typeof backend !== "boolean") fail(`${at}[${i}]`, "expected a method, a url and a backend flag");
+    return { method, url, backend };
+  });
 }
 
 function screen(value: unknown, at: string): ScreenResult {

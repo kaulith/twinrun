@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readBuilds, type Commits } from "./build.js";
 import { compare } from "./compare.js";
@@ -6,7 +7,7 @@ import type { Config } from "./config.js";
 import { Device } from "./device.js";
 import { Driver } from "./driver.js";
 import { Inconclusive } from "./inconclusive.js";
-import { Mock } from "./mock.js";
+import { Mock, type Miss } from "./mock.js";
 import { reasonLimit, renderReport, type ComparedRun, type RunResult, type ScreenResult } from "./report.js";
 
 export interface DriveOptions {
@@ -15,6 +16,7 @@ export interface DriveOptions {
   ca: string;
   builds: string;
   out: string;
+  live: boolean;
 }
 
 export async function drive(options: DriveOptions): Promise<ComparedRun> {
@@ -34,28 +36,45 @@ export async function drive(options: DriveOptions): Promise<ComparedRun> {
   }
 }
 
-async function compareSides({ config, serial, ca, builds, out }: DriveOptions, commits: Commits): Promise<ComparedRun> {
+async function compareSides({ config, serial, ca, builds, out, live }: DriveOptions, commits: Commits): Promise<ComparedRun> {
   const device = new Device(serial);
   const fingerprint = await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
-  const capture = async (side: "base" | "head") => {
-    const mock = await Mock.start(device, config.backend);
+  const capture = async (mock: Mock, side: "base" | "head", dir: string) => {
     const screenshots: string[] = [];
     try {
       await device.installClean(config.app.id, join(builds, `${side}.apk`));
       if (config.signIn) await driver.signIn(config.signIn);
-      await mkdir(join(out, side), { recursive: true });
-      for (const screen of config.screens) screenshots.push(await driver.capture(screen, join(out, side)));
+      await mkdir(dir, { recursive: true });
+      for (const screen of config.screens) screenshots.push(await driver.capture(screen, dir));
     } catch (error) {
       await mock.stop();
       throw error;
     }
-    const misses = await mock.stop();
+    const traffic = await mock.stop();
     await device.check(fingerprint);
-    return { screenshots, misses };
+    return { screenshots, ...traffic };
   };
-  const before = await capture("base");
-  const after = await capture("head");
+  const scratch = await mkdtemp(join(tmpdir(), "twinrun-recording-"));
+  try {
+    const recording = join(scratch, "recording.flows");
+    if (live) await capture(await Mock.record(device, config.backend.hosts, recording), "base", join(scratch, "record"));
+    const backend = live ? { ...config.backend, har: recording } : config.backend;
+    const before = await capture(await Mock.start(device, backend, live), "base", join(out, "base"));
+    const after = await capture(await Mock.start(device, backend, live), "head", join(out, "head"));
+    return { backend: live ? "live" : config.backend.har ? "fixtures" : "none", ...(await compareScreens(config, before, after, out, commits)) };
+  } finally {
+    await rm(scratch, { recursive: true });
+  }
+}
+
+interface Captured {
+  screenshots: string[];
+  misses: Miss[];
+  answeredLive: Miss[];
+}
+
+async function compareScreens(config: Config, before: Captured, after: Captured, out: string, commits: Commits): Promise<Omit<ComparedRun, "backend">> {
   const screens: ScreenResult[] = [];
   for (const [i, { id }] of config.screens.entries()) {
     const comparison = compare(await readFile(before.screenshots[i]), await readFile(after.screenshots[i]));
@@ -68,5 +87,9 @@ async function compareSides({ config, serial, ca, builds, out }: DriveOptions, c
       screens.push({ id, changed: false });
     }
   }
-  return { base: { commit: commits.base, misses: before.misses }, head: { commit: commits.head, misses: after.misses }, screens };
+  return {
+    base: { commit: commits.base, misses: before.misses, answeredLive: before.answeredLive },
+    head: { commit: commits.head, misses: after.misses, answeredLive: after.answeredLive },
+    screens,
+  };
 }

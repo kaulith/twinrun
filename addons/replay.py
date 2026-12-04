@@ -20,6 +20,8 @@ class Replay:
         loader.add_option("backend_hosts", Sequence[str], [], "hosts the app's own backend serves")
         loader.add_option("sign_in_requests", Sequence[str], [], "URLs without query that keep their recorded answers in every scenario")
         loader.add_option("misses", str, "misses.jsonl", "JSONL file, one line per unmatched request")
+        loader.add_option("live", bool, False, "send a backend GET the recording lacks upstream once and pin its answer")
+        loader.add_option("answered_live", str, "live.jsonl", "JSONL file, one line per request answered upstream")
 
     def configure(self, updated: set[str]) -> None:
         if "har" in updated:
@@ -40,10 +42,18 @@ class Replay:
             derived = flow.request.pretty_host in ctx.options.backend_hosts and flow.request.pretty_url.split("?")[0] not in ctx.options.sign_in_requests
             flow.response = derive(response, self.scenario) if derived else response
             return
+        backend = flow.request.pretty_host in ctx.options.backend_hosts
+        if ctx.options.live and backend and flow.request.method == "GET":
+            flow.metadata["pin"] = key(flow.request)
+            return
         flow.response = http.Response.make(404)
-        miss = {"method": flow.request.method, "url": flow.request.pretty_url, "backend": flow.request.pretty_host in ctx.options.backend_hosts}
-        with open(ctx.options.misses, "a") as misses:
-            misses.write(json.dumps(miss) + "\n")
+        log(ctx.options.misses, {"method": flow.request.method, "url": flow.request.pretty_url, "backend": backend})
+
+    def response(self, flow: http.HTTPFlow) -> None:
+        pin = flow.metadata.pop("pin", None)
+        if pin is not None:
+            self.recordings[pin] = [flow.response.copy()]
+            log(ctx.options.answered_live, {"method": pin[0], "url": pin[1], "backend": True})
 
 
 def derive(response: http.Response, scenario: str) -> http.Response:
@@ -75,6 +85,11 @@ def stretch(value):
     if isinstance(value, str) and " " in value.strip() and not DATE.match(value) and "://" not in value:
         return " ".join([value] * 5)
     return value
+
+
+def log(path: str, line: dict) -> None:
+    with open(path, "a") as out:
+        out.write(json.dumps(line) + "\n")
 
 
 def key(request: http.Request) -> tuple[str, str, bytes]:

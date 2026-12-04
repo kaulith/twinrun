@@ -26,9 +26,9 @@ const usage = `usage: twinrun --version
        twinrun capture --serial <serial> --screen <id>... --out <dir>   (from the app repo root)
        twinrun compare --base <png> --head <png> --out <png>
        twinrun build --base <commit> --head <commit> --out <dir> [--local-file <path>...]   (from the app repo root)
-       twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir>   (from the app repo root)
+       twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
        twinrun run --serial <serial> --ca <pem> --base <commit> --head <commit> --out <dir>
-                   [--local-file <path>...]   (from the app repo root)
+                   [--local-file <path>...] [--live]   (from the app repo root)
        twinrun comment --out <dir> --repo <owner/name> --branch <owner:branch> --head <sha>
                        (GITHUB_TOKEN in the environment)`;
 
@@ -49,11 +49,12 @@ try {
       builds: { type: "string" },
       repo: { type: "string" },
       branch: { type: "string" },
+      live: { type: "boolean" },
     },
     allowPositionals: true,
   });
   const command = positionals.join(" ");
-  const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch } = values;
+  const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false } = values;
   for (const file of localFiles) {
     if (isAbsolute(file) || normalize(file).startsWith("..") || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`--local-file ${file}: expected a file inside this checkout`);
@@ -102,7 +103,7 @@ try {
     console.log(JSON.stringify(commits, null, 2));
   } else if (command === "drive" && serial && ca && builds && out) {
     new X509Certificate(readFileSync(ca));
-    console.log(JSON.stringify(await drive({ config: readConfig(), serial, ca, builds, out }), null, 2));
+    console.log(JSON.stringify(await drive({ config: readConfig(), serial, ca, builds, out, live }), null, 2));
   } else if (command === "run" && serial && ca && base && head && out) {
     new X509Certificate(readFileSync(ca));
     const config = readConfig();
@@ -110,7 +111,7 @@ try {
     const scratch = mkdtempSync(join(tmpdir(), "twinrun-run-"));
     try {
       await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).apks(commits, scratch);
-      console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out }), null, 2));
+      console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out, live }), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
     }

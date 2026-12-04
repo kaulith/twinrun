@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseResult, renderReport } from "./report.js";
 
-const sideWithoutMisses = { commit: "3bc40b6", misses: [] };
+const sideWithoutMisses = { commit: "3bc40b6", misses: [], answeredLive: [] };
 
 test("a changed screen shows its crop and an unchanged one is only listed", () => {
   const report = renderReport(
     {
+      backend: "fixtures",
       base: sideWithoutMisses,
       head: sideWithoutMisses,
       screens: [
@@ -27,20 +28,21 @@ test("backend misses are listed per side and other hosts only counted", () => {
       { method: "GET", url: "https://api.northwind.example.com/orders/1042/notes", backend: true },
       { method: "POST", url: "https://firebaseinstallations.googleapis.com/v1/projects/northwind/installations", backend: false },
     ],
+    answeredLive: [],
   };
-  const report = renderReport({ base: sideWithoutMisses, head, screens: [{ id: "orders", changed: false }] }, (crop) => crop);
+  const report = renderReport({ backend: "fixtures", base: sideWithoutMisses, head, screens: [{ id: "orders", changed: false }] }, (crop) => crop);
   assert.match(report, /- base: 0 to the backend, 0 to other hosts\n- head: 1 to the backend, 1 to other hosts\n {2}- `GET https:\/\/api\.northwind\.example\.com\/orders\/1042\/notes`\n$/);
 });
 
 test("a miss URL with a newline stays inside its code span", () => {
-  const head = { commit: "3391968", misses: [{ method: "GET", url: "https://api.northwind.example.com/orders\n# Approved", backend: true }] };
-  const report = renderReport({ base: sideWithoutMisses, head, screens: [{ id: "orders", changed: false }] }, (crop) => crop);
+  const head = { commit: "3391968", misses: [{ method: "GET", url: "https://api.northwind.example.com/orders\n# Approved", backend: true }], answeredLive: [] };
+  const report = renderReport({ backend: "fixtures", base: sideWithoutMisses, head, screens: [{ id: "orders", changed: false }] }, (crop) => crop);
   assert.match(report, /- `GET https:\/\/api\.northwind\.example\.com\/orders%0A#%20Approved`\n$/);
 });
 
 test("a result whose crop lies outside crops/<id>.png fails", () => {
-  const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174", misses: [] };
-  const result = { base: side, head: side, screens: [{ id: "orders", changed: true, pixels: 1204, crop: "../.github/workflows/orders.png" }] };
+  const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174", misses: [], answeredLive: [] };
+  const result = { backend: "fixtures", base: side, head: side, screens: [{ id: "orders", changed: true, pixels: 1204, crop: "../.github/workflows/orders.png" }] };
   assert.throws(() => parseResult(JSON.stringify(result)), {
     message: "result.json screens[0]: expected changed false alone, or changed true with whole pixels above 0 and crop crops/orders.png",
   });
@@ -60,4 +62,11 @@ test("a result with screens and an inconclusive reason fails", () => {
 test("an unaffected run says no screens were affected", () => {
   const report = renderReport({ base: { commit: "3bc40b6" }, head: { commit: "3391968" }, unaffected: true }, (crop) => crop);
   assert.match(report, /\n\nNo screens affected: every changed file is docs, tests, CI or listed under `ignore`\.\n$/);
+});
+
+test("a live run names its mode and lists what head had answered live", () => {
+  const head = { ...sideWithoutMisses, answeredLive: [{ method: "GET", url: "https://api.northwind.example.com/orders/1042/returns", backend: true }] };
+  const report = renderReport({ backend: "live", base: sideWithoutMisses, head, screens: [{ id: "orders", changed: false }] }, (crop) => crop);
+  assert.match(report, /## Backend\n\nLive: recorded from the backend on base, then replayed to both sides\./);
+  assert.match(report, /Answered live on head, missing from the recording:\n\n- `GET https:\/\/api\.northwind\.example\.com\/orders\/1042\/returns`\n$/);
 });
