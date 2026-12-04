@@ -12,3 +12,4 @@ screens:
     deepLink: northwind://orders
     identity:
       text: Orders
+ai:
