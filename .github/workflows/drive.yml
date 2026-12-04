@@ -34,13 +34,22 @@ jobs:
           path: ${{ runner.temp }}/builds
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - id: plan
+        run: |
+          if [ -f "$RUNNER_TEMP/builds/result.json" ]; then
+            mkdir -p "$RUNNER_TEMP/out" && cp "$RUNNER_TEMP/builds/result.json" "$RUNNER_TEMP/out/"
+          else
+            echo "drive=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install Maestro
+        if: steps.plan.outputs.drive
         run: |
           curl -fsSL -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.11.0/maestro.zip
           echo "5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a  $RUNNER_TEMP/maestro.zip" | sha256sum -c
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - name: Install mitmproxy and make its CA
+        if: steps.plan.outputs.drive
         run: |
           curl -fsSL -o "$RUNNER_TEMP/mitmproxy.tar.gz" https://downloads.mitmproxy.org/12.2.3/mitmproxy-12.2.3-linux-x86_64.tar.gz
           echo "2e95286b618fa6fd33e5e62a78c2e5112571d85f42ec2bac29b97ee242bdb5c5  $RUNNER_TEMP/mitmproxy.tar.gz" | sha256sum -c
@@ -50,11 +59,13 @@ jobs:
           touch "$RUNNER_TEMP/no.flows"
           "$RUNNER_TEMP/mitmproxy/mitmdump" -n -r "$RUNNER_TEMP/no.flows"
       - name: Enable KVM
+        if: steps.plan.outputs.drive
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      - if: steps.plan.outputs.drive
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
           target: google_apis

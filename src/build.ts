@@ -13,6 +13,8 @@ export interface Commits {
   head: string;
 }
 
+const ignoredByDefault = ["**/*.md", "LICENSE", "docs/**", ".github/workflows/**", "**/src/test/**", "**/src/*Test/**"];
+
 const apkLimit = 512 * 2 ** 20;
 const sizeLimits = { "base.apk": apkLimit, "head.apk": apkLimit, "commits.json": 4096 };
 
@@ -29,6 +31,11 @@ export class Builder {
     await this.apk(commits.base, join(dir, "base.apk"));
     await this.apk(commits.head, join(dir, "head.apk"));
     await writeFile(join(dir, "commits.json"), JSON.stringify(commits, null, 2));
+  }
+
+  async changesApp(commits: Commits, ignore: string[]): Promise<boolean> {
+    const excluded = [...ignoredByDefault, ...ignore].map((path) => `:(exclude,glob)${path}`);
+    return (await this.git("diff", "--name-only", commits.base, commits.head, "--", ".", ...excluded)) !== "";
   }
 
   async apk(commit: string, destination: string): Promise<void> {
@@ -52,9 +59,9 @@ export class Builder {
     }
   }
 
-  private async git(...args: string[]): Promise<void> {
+  private async git(...args: string[]): Promise<string> {
     try {
-      await promisify(execFile)("git", ["-C", this.repo, ...args], { timeout: 60_000 });
+      return (await promisify(execFile)("git", ["-C", this.repo, ...args], { timeout: 60_000 })).stdout.trim();
     } catch (error) {
       throw new Inconclusive(`git ${args.join(" ")}: ${(error as Error).message.trim()}`);
     }

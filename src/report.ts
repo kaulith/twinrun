@@ -19,7 +19,13 @@ export interface InconclusiveRun {
   inconclusive: string;
 }
 
-export type RunResult = ComparedRun | InconclusiveRun;
+export interface UnaffectedRun {
+  base: { commit: string };
+  head: { commit: string };
+  unaffected: true;
+}
+
+export type RunResult = ComparedRun | InconclusiveRun | UnaffectedRun;
 
 export const reasonLimit = 4096;
 
@@ -27,6 +33,10 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   const lines = ["# twinrun", "", `Base \`${result.base.commit}\`, head \`${result.head.commit}\`.`];
   if ("inconclusive" in result) {
     lines.push("", "Inconclusive: nothing was compared. Reason:", "", "```", result.inconclusive.replace(/`/g, encodeURIComponent), "```");
+    return `${lines.join("\n")}\n`;
+  }
+  if ("unaffected" in result) {
+    lines.push("", "No screens affected: every changed file is docs, tests, CI or listed under `ignore`.");
     return `${lines.join("\n")}\n`;
   }
   const { base, head, screens } = result;
@@ -53,7 +63,11 @@ export function parseResult(source: string): RunResult {
   } catch {
     fail("", "expected JSON");
   }
-  const { base, head, screens, inconclusive } = record(value, "");
+  const { base, head, screens, inconclusive, unaffected } = record(value, "");
+  if (unaffected !== undefined) {
+    if (unaffected !== true || screens !== undefined || inconclusive !== undefined) fail("", "expected unaffected true alone");
+    return { base: { commit: commit(base, "base") }, head: { commit: commit(head, "head") }, unaffected };
+  }
   if (inconclusive !== undefined) {
     if (typeof inconclusive !== "string" || inconclusive.length === 0 || inconclusive.length > reasonLimit) fail("inconclusive", `expected text of 1 to ${reasonLimit} characters`);
     if (screens !== undefined) fail("", "expected screens or inconclusive, not both");
