@@ -32,10 +32,10 @@ test("a fragment in a navigation graph is a screen with its deep links", () => {
   assert.deepEqual(registry.screens.map(({ id, deepLinks, file }) => ({ id, deepLinks, file })), [{ id: "orderDetail", deepLinks: ["northwind://order/{orderId}"], file: "app/src/main/java/com/northwind/orders/OrderFragment.java" }]);
 });
 
-test("activities are screens only in an app with no navigation graph", () => {
+test("activities are screens only in an app with no navigation graph, named without the Activity suffix", () => {
   const registry = buildRegistry(new Map([
     ["app/src/main/AndroidManifest.xml", `<manifest package="com.northwind.orders"><application><activity android:name=".OrderListActivity" /></application></manifest>`],
     kotlin("OrderListActivity", "class OrderListActivity : AppCompatActivity()"),
   ]));
-  assert.deepEqual(registry.screens.map(({ id, entry }) => ({ id, entry })), [{ id: "order_list_activity", entry: "com.northwind.orders.OrderListActivity" }]);
+  assert.deepEqual(registry.screens.map(({ id, entry }) => ({ id, entry })), [{ id: "order_list", entry: "com.northwind.orders.OrderListActivity" }]);
 });

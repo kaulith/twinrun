@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import type { Analyzer } from "./analyzer.js";
 import type { Registry } from "./registry.js";
 import { parseConfig } from "./config.js";
-import { classify, measureRecall, pickScreens, reachedScreens } from "./selection.js";
+import { classify, measureRecall, pickScreens, reachedScreens, selectScreens } from "./selection.js";
 
 const kinds = (paths: string[], ignore: string[] = []) => classify(paths, ignore).map((file) => file.kind);
 
 test("docs, tests, workflows and paths listed under ignore are ignored", () => {
   assert.deepEqual(kinds(["README.md", "docs/setup.md", "app/src/test/java/OrdersTest.kt", ".github/workflows/ci.yml", "ios/OrdersView.swift"], ["ios/**"]), ["ignored", "ignored", "ignored", "ignored", "ignored"]);
+});
+
+test("twinrun's own config and flows are ignored", () => {
+  assert.deepEqual(kinds([".github/twinrun.yml", ".github/twinrun/flows/orders.yaml"]), ["ignored", "ignored"]);
 });
 
 test("build scripts, the version catalog, the manifest and the theme are global", () => {
@@ -118,4 +126,23 @@ test("the all label selects every configured screen past the cap", () => {
 test("recall is the share of changed screens selection picked, beside the smoke set's", () => {
   const picked = { screens: [{ id: "order_detail", evidence: "OrderRow.kt, hop 0" }], skipped: [] };
   assert.deepEqual(measureRecall(["order_detail", "invoices"], picked, ["orders", "invoices"]), { changed: ["order_detail", "invoices"], missed: ["invoices"], recall: 0.5, smokeRecall: 0.5 });
+});
+
+test("a string used only by a layout reaches the screen that inflates the layout", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "twinrun-test-"));
+  t.after(() => rmSync(root, { recursive: true }));
+  const files = {
+    "app/src/main/res/values/strings.xml": `<resources><string name="order_total">Order total</string></resources>`,
+    "app/src/main/res/layout/order_detail.xml": `<TextView android:id="@+id/total" android:text="@string/order_total" />`,
+    "app/src/main/java/com/northwind/orders/OrderDetailScreen.kt": `package ${p}\n\nfun OrderDetailScreen() { inflate(R.layout.order_detail) }`,
+    "app/src/main/java/com/northwind/orders/NavGraph.kt": `package ${p}\n\nfun NavGraph() {\n  NavHost(navController, startDestination = "order_detail") {\n    composable("order_detail") { OrderDetailScreen() }\n  }\n}`,
+  };
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const analyzer = { classGraph: async () => classGraph([["class", `${p}.OrderDetailScreenKt`, p, "OrderDetailScreen.kt"]]) } as unknown as Analyzer;
+  const changed = classify(["app/src/main/res/values/strings.xml"], []);
+  const selection = await selectScreens(root, changed, config, analyzer, async () => `+    <string name="order_total">Order total</string>`, false);
+  assert.deepEqual(selection.screens, [{ id: "order_detail", evidence: "OrderDetailScreen.kt, hop 0" }]);
 });
