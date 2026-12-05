@@ -299,6 +299,13 @@ ticket_detail by deep link, leaderboard.
   through the product mock: `long-text` stretched every title, `error` showed "Couldn't load
   tickets" with Retry, `empty` served `[]` and the list stayed on its skeleton (the app finding
   above, passed to the app-assurance session).
+- After the app's fix (bwhtech/helpdesk_mobile#125, `distinctUntilChanged` on the agent flow), on
+  develop `bcbe095` with its committed `dashboard.har` (the S1 recording), the three sign-in URLs
+  kept recorded and the sign-in flow ending on the bottom navigation, from a fresh install per
+  scenario (2026-12-05): `default` listed the tickets, `empty` showed "No tickets", `error`
+  "Couldn't load tickets" with Retry, `long-text` stretched every title. 0 backend misses over the
+  four passes, 257 to other hosts (Firebase). The ticket list deep link needs `stopApp` first, as
+  the D23 flow does; on a running app it stayed on the dashboard.
 
 ## 10. Item 18: live mode in `twinrun run` and Workflow B (2026-12-04)
 
