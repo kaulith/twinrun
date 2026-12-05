@@ -1,0 +1,5 @@
+[
+  { "id": "leaderboard", "goal": "the leaderboard, the dashboard's Ranking tab", "landing": "- assertVisible:\n    selected: true\n    containsDescendants:\n      - text: Ranking" },
+  { "id": "ticket_detail", "goal": "the detail screen of ticket 0253, titled \"SLA trend demo 6\"", "landing": "- assertVisible: Ticket ID\n- assertVisible: SLA trend demo 6" },
+  { "id": "settings", "goal": "the app's settings, where the active site and agent are shown", "landing": "- assertVisible: ACTIVE SITE" }
+]

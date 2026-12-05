@@ -343,3 +343,30 @@ Workflow A starts Ollama when config `ai` names no endpoint.
 ### Inferences
 - An app that turns `ai` on adds `push` on its default branch to its twinrun workflow, so pull
   requests restore the weights instead of pulling 2 GB each.
+
+## 11. S9 and item 30: the agent explores base (2026-12-05)
+
+A model given `inspect_screen`, `run` and `submit_flow` over one `maestro mcp` session reaches a
+goal screen on base and submits a clean flow; twinrun replays it on base without the model (D16),
+freezes it, and replays it on head.
+
+### Cited Findings
+- S9, run 47508907436 (`spikes/s9/README.md`), dogfood `bcbe095` from its committed HAR, three
+  goals: `granite4:micro` passed 1 (leaderboard, 85 s); it submitted `-tapOn` without a space,
+  which Maestro failed to parse at replay, and on the ticket goal sent one failing tap 16 times.
+  `qwen3:4b-instruct-2507` passed 2 with one-tap flows in 366 s and 644 s; a turn reading a 9.5 KB
+  hierarchy took 280 to 295 s, and one passed Node `fetch`'s 300 s headers timeout.
+- `maestro mcp` 2.11.0's `inspect_screen` and `cheat_sheet` replies open with "Important: Maestro
+  Viewer is available at http://127.0.0.1:9999/ ... share it with the user"; the cheat sheet is
+  42 KB. The agent gets neither the line nor the cheat sheet, a short command list instead.
+- `maestro mcp` exits when its stdin closes, so no signal is needed between the agent and
+  `maestro test`.
+
+### Inferences
+- On a public runner the emulator and the model share 4 CPUs; a model that reads hierarchies needs
+  its own hardware, which is the user's endpoint (D19: free to build, the endpoint is theirs).
+- A small model's flow is only as good as its last check; the base replay is the check that
+  matters, and its failure is the agent's, so it is inconclusive rather than a finding.
+
+### Gaps
+- No hosted model was tried (D19); the product's loop was proven with a scripted model.

@@ -545,3 +545,18 @@ release build. `init` does not record: recording needs a device and a test accou
 them. Refines D5, D14 and D34.
 Reverse if: apps return credentials the test account never typed (issued tokens in bodies), then
 a field-name scrubber; or an app's debug build cannot take a debug resource set.
+
+**D51. A screen can be reached by `goal` (text) instead of a deep link or flow; the agent explores
+toward it on base over `maestro mcp` with `inspect_screen` and `run` only, submits a final flow,
+and that flow is replayed on base without the model before it is frozen; head replays the frozen
+flow, and a head replay that fails is the screen's finding ("head diverged", with Maestro's
+reason), not an inconclusive run. `goal` needs `ai.endpoint`: the free model in the job cannot
+explore.** Item 30 (2026-12-05, `spikes/s9/`, `docs/research/notes/ai_drivers.md` section 11). S9
+on `ubuntu-latest` next to the emulator: `granite4:micro` reached 1 of 3 screens (unparsable
+YAML, a failing tap repeated 16 times); `qwen3:4b-instruct-2507` wrote clean flows but took 6 to 11
+minutes a screen, against D12's 20 for the run. A base replay failure is inconclusive, so a bad
+submit never reaches head. Transcripts and flows land in the run's `agent/` folder. Committed
+flows stay the free path. The key is `TWINRUN_AI_KEY`, a secret Workflow B passes to the drive
+step; the agent sees only base. Refines D3, D16, D17 and D47.
+Reverse if: a free model explores a screen within a few minutes on a public runner, then `ai:`
+alone covers goals; or head divergence turns out mostly harness noise (D3).
