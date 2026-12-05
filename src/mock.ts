@@ -18,8 +18,6 @@ export interface Miss {
   backend: boolean;
 }
 
-const port = 8080;
-const prismPort = 8081;
 const prismCli = createRequire(import.meta.url).resolve("@stoplight/prism-cli/dist/index.js");
 const replayAddon = fileURLToPath(new URL("../addons/replay.py", import.meta.url));
 const recordAddon = fileURLToPath(new URL("../addons/record.py", import.meta.url));
@@ -68,9 +66,10 @@ export class Mock {
       const url = typeof server === "object" && server !== null ? (server as { url?: unknown }).url : undefined;
       return typeof url === "string" ? [new URL(url, "http://server").pathname.replace(/\/$/, "")] : [];
     });
-    const args = [prismCli, "mock", spec, "--dynamic", "--seed", "twinrun", "--host", "127.0.0.1", "--port", String(prismPort)];
-    processes.push(await serve("prism", process.execPath, args, "Prism is listening", join(scratch, "prism.log")));
-    return [["--set", `spec_server=http://127.0.0.1:${prismPort}`], basePaths.flatMap((path) => ["--set", `spec_base_paths=${path}`])].flat();
+    const args = [prismCli, "mock", spec, "--dynamic", "--seed", "twinrun", "--host", "127.0.0.1", "--port", "0"];
+    const prism = await serve("prism", process.execPath, args, join(scratch, "prism.log"));
+    processes.push(prism);
+    return [["--set", `spec_server=http://127.0.0.1:${prism.port}`], basePaths.flatMap((path) => ["--set", `spec_base_paths=${path}`])].flat();
   }
 
   private static async launch(device: Device, hosts: string[], addon: (scratch: string, processes: Server[]) => Promise<string[][]>): Promise<Mock> {
@@ -79,9 +78,10 @@ export class Mock {
     await writeFile(join(scratch, "live.jsonl"), "");
     const processes: Server[] = [];
     try {
-      const args = [["--listen-host", "127.0.0.1", "-p", String(port), "--set", "connection_strategy=lazy"], ...(await addon(scratch, processes)), hosts.flatMap((host) => ["--set", `backend_hosts=${host}`])].flat();
-      processes.push(await serve("mitmdump", "mitmdump", args, "proxy listening", join(scratch, "mitmdump.log")));
-      await device.useProxy(`10.0.2.2:${port}`);
+      const args = [["--listen-host", "127.0.0.1", "-p", "0", "--set", "connection_strategy=lazy"], ...(await addon(scratch, processes)), hosts.flatMap((host) => ["--set", `backend_hosts=${host}`])].flat();
+      const mitmdump = await serve("mitmdump", "mitmdump", args, join(scratch, "mitmdump.log"));
+      processes.push(mitmdump);
+      await device.useProxy(`10.0.2.2:${mitmdump.port}`);
     } catch (error) {
       await stopAll(processes);
       await rm(scratch, { recursive: true });
@@ -100,19 +100,25 @@ export class Mock {
   }
 }
 
-async function serve(name: string, command: string, args: string[], ready: string, log: string): Promise<Server> {
+export function listeningPort(log: string): number | undefined {
+  const port = /listening (?:at|on) \S+:(\d+)/.exec(log)?.[1];
+  return port === undefined ? undefined : Number(port);
+}
+
+async function serve(name: string, command: string, args: string[], log: string): Promise<Server & { port: number }> {
   const output = openSync(log, "w");
   const child = spawn(command, args, { stdio: ["ignore", output, output], env: { ...process.env, PYTHONUNBUFFERED: "1" } });
   closeSync(output);
   const started = { child, exited: once(child, "exit") };
+  let port: number | undefined;
   try {
-    await until(`${name} to listen`, async () => child.exitCode !== null || (await readFile(log, "utf8")).includes(ready), 30);
+    await until(`${name} to listen`, async () => child.exitCode !== null || (port = listeningPort(await readFile(log, "utf8"))) !== undefined, 30);
     if (child.exitCode !== null) throw new Inconclusive(`${name} exited: ${(await readFile(log, "utf8")).trim()}`);
   } catch (error) {
     await stopAll([started]);
     throw error;
   }
-  return started;
+  return { ...started, port: port as number };
 }
 
 async function stopAll(processes: Server[]): Promise<void> {
