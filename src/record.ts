@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import type { Config } from "./config.js";
 import { Device } from "./device.js";
 import { Driver } from "./driver.js";
+import type { Explorer } from "./explore.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock, type Miss } from "./mock.js";
 
@@ -14,7 +15,7 @@ export interface Recording {
   refused: Miss[];
 }
 
-export async function record(config: Config, serial: string, ca: string, apk: string, har: string, secrets: string[]): Promise<Recording> {
+export async function record(config: Config, serial: string, ca: string, apk: string, har: string, secrets: string[], explorer?: Explorer): Promise<Recording> {
   const device = new Device(serial);
   await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
@@ -25,7 +26,7 @@ export async function record(config: Config, serial: string, ca: string, apk: st
     try {
       await device.installClean(config.app.id, apk);
       if (config.signIn) await driver.signIn(config.signIn);
-      for (const screen of config.screens) await driver.capture(screen, scratch);
+      for (const screen of config.screens) await driver.capture("goal" in screen ? await explorer!.reach(screen, scratch) : screen, scratch);
     } catch (error) {
       await mock.stop();
       throw error;

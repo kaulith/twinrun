@@ -6,7 +6,9 @@ export interface Identity {
   selected?: boolean;
 }
 
-export type Screen = { id: string; identity: Identity } & ({ deepLink: string } | { flow: string });
+export type ReachableScreen = { id: string; identity: Identity } & ({ deepLink: string } | { flow: string });
+
+export type Screen = ReachableScreen | { id: string; identity: Identity; goal: string };
 
 export interface Config {
   app: { id: string };
@@ -47,6 +49,8 @@ export function parseConfig(source: string): Config {
   });
   const ai = root.ai === undefined ? undefined : mapping(root.ai ?? {}, "ai", ["endpoint", "model"]);
   if (ai?.endpoint !== undefined && ai.model === undefined) fail("ai.model", "is needed with ai.endpoint");
+  const goal = screens.findIndex((s) => "goal" in s);
+  if (goal >= 0 && ai?.endpoint === undefined) fail(`screens[${goal}].goal`, "needs ai.endpoint, a model that explores toward it; the free model in the job cannot (S9)");
   return {
     app: { id: nonEmpty(app.id, "app.id") },
     build: {
@@ -76,17 +80,19 @@ export function parseConfig(source: string): Config {
 }
 
 function screen(value: unknown, at: string): Screen {
-  const fields = mapping(value, at, ["id", "deepLink", "flow", "identity"]);
-  if ((fields.deepLink === undefined) === (fields.flow === undefined)) fail(at, "needs exactly one of deepLink and flow");
+  const fields = mapping(value, at, ["id", "deepLink", "flow", "goal", "identity"]);
+  if ([fields.deepLink, fields.flow, fields.goal].filter((way) => way !== undefined).length !== 1) fail(at, "needs exactly one of deepLink, flow and goal");
   const identity = mapping(fields.identity, `${at}.identity`, ["text", "id", "selected"]);
   if ((identity.text === undefined) === (identity.id === undefined)) fail(`${at}.identity`, "needs exactly one of text and id");
   const id = nonEmpty(fields.id, `${at}.id`);
   if (!/^[\w-]+$/.test(id)) fail(`${at}.id`, "must hold only letters, digits, _ and -, since it names files");
   return {
     id,
-    ...(fields.flow === undefined
+    ...(fields.deepLink !== undefined
       ? { deepLink: nonEmpty(fields.deepLink, `${at}.deepLink`) }
-      : { flow: nonEmpty(fields.flow, `${at}.flow`) }),
+      : fields.flow !== undefined
+        ? { flow: nonEmpty(fields.flow, `${at}.flow`) }
+        : { goal: nonEmpty(fields.goal, `${at}.goal`) }),
     identity: {
       ...(identity.id === undefined
         ? { text: nonEmpty(identity.text, `${at}.identity.text`) }

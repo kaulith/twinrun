@@ -20,7 +20,7 @@ const modes: Record<BackendMode, string> = {
   none: "None: every backend request got 404.",
 };
 
-export type ScreenResult = { id: string; evidence: string } & ({ changed: false } | { changed: true; pixels: number; crop: string; labels: Label[] });
+export type ScreenResult = { id: string; evidence: string } & ({ changed: false } | { changed: true; pixels: number; crop: string; labels: Label[] } | { changed: true; diverged: string });
 
 export interface ComparedRun {
   backend: BackendMode;
@@ -58,7 +58,9 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   }
   const { base, head, screens } = result;
   for (const screen of screens) {
-    if (screen.changed) {
+    if ("diverged" in screen) {
+      lines.push("", `## ${screen.id}`, "", `Selected by ${code(screen.evidence)}.`, "", "Head diverged from the flow the agent froze on base:", "", "```", screen.diverged.replace(/`/g, encodeURIComponent), "```");
+    } else if (screen.changed) {
       lines.push("", `## ${screen.id}`, "", `Selected by ${code(screen.evidence)}.`, "", `Pixel diff: ${screen.pixels} pixels changed. Base, head and diff:`, "", `![${screen.id}](${imageUrl(screen.crop)})`);
       if (screen.labels.length > 0) lines.push("", `In the changed box: ${screen.labels.map(({ text, side }) => `${code(text)}${side === "both" ? "" : ` (${side} only)`}`).join(", ")}.`);
     }
@@ -152,12 +154,18 @@ function requests(value: unknown, at: string): Miss[] {
 }
 
 function screen(value: unknown, at: string): ScreenResult {
-  const { id, evidence, changed, pixels, crop, labels } = record(value, at);
+  const { id, evidence, changed, pixels, crop, labels, diverged } = record(value, at);
   if (typeof id !== "string" || !/^[\w-]+$/.test(id)) fail(`${at}.id`, "expected only letters, digits, _ and -");
   if (typeof evidence !== "string") fail(`${at}.evidence`, "expected text");
-  if (changed === false && pixels === undefined && crop === undefined && labels === undefined) return { id, evidence, changed };
+  if (changed === false && pixels === undefined && crop === undefined && labels === undefined && diverged === undefined) return { id, evidence, changed };
+  if (diverged !== undefined) {
+    if (changed !== true || typeof diverged !== "string" || diverged.length === 0 || diverged.length > reasonLimit || pixels !== undefined || crop !== undefined || labels !== undefined) {
+      fail(at, `expected changed true and diverged text of 1 to ${reasonLimit} characters alone`);
+    }
+    return { id, evidence, changed, diverged };
+  }
   if (changed !== true || typeof pixels !== "number" || !Number.isInteger(pixels) || pixels < 1 || crop !== `crops/${id}.png`) {
-    fail(at, `expected changed false alone, or changed true with whole pixels above 0 and crop crops/${id}.png`);
+    fail(at, `expected changed false alone, changed true with diverged, or changed true with whole pixels above 0 and crop crops/${id}.png`);
   }
   return {
     id,

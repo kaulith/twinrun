@@ -11,6 +11,9 @@ on:
       TWINRUN_SIGN_IN:
         description: "Test account for live mode, one MAESTRO_<NAME>=<value> per line"
         required: false
+      TWINRUN_AI_KEY:
+        description: "Key for ai.endpoint, when a screen is reached by a goal"
+        required: false
 
 permissions: {}
 
@@ -98,6 +101,7 @@ jobs:
           script: node ../twinrun/dist/cli.js drive --serial emulator-5554 --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" $LIVE || [ $? -eq 2 ]
         env:
           LIVE: ${{ github.event.workflow_run.head_repository.full_name == github.repository && secrets.TWINRUN_SIGN_IN != '' && '--live' || '' }}
+          TWINRUN_AI_KEY: ${{ secrets.TWINRUN_AI_KEY }}
       - if: inputs.recall && steps.plan.outputs.drive
         run: node ../twinrun/dist/cli.js recall --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || [ $? -eq 2 ]
         working-directory: app

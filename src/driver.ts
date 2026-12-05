@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { stringify } from "yaml";
-import type { Screen } from "./config.js";
+import type { ReachableScreen } from "./config.js";
 import { demoClock } from "./device.js";
 import { Inconclusive } from "./inconclusive.js";
 
@@ -23,7 +23,7 @@ export class Driver {
     }
   }
 
-  async capture(screen: Screen, dir: string): Promise<string> {
+  async capture(screen: ReachableScreen, dir: string): Promise<string> {
     const scratch = await mkdtemp(join(tmpdir(), "twinrun-driver-"));
     try {
       const flow = join(scratch, `${screen.id}.yaml`);
@@ -50,7 +50,7 @@ export class Driver {
   }
 }
 
-export function screenFlow(appId: string, screen: Screen): string {
+export function screenFlow(appId: string, screen: ReachableScreen): string {
   const way = "deepLink" in screen ? { openLink: screen.deepLink } : { runFlow: resolve(screen.flow) };
   const { selected, ...label } = screen.identity;
   const identity = selected ? { selected: true, containsDescendants: [label] } : label;

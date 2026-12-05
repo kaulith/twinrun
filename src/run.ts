@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { countModels, readBuilds, type Commits } from "./build.js";
 import { compare } from "./compare.js";
-import type { Config } from "./config.js";
+import type { Config, ReachableScreen } from "./config.js";
 import { Device, type Crash } from "./device.js";
 import { Driver } from "./driver.js";
+import type { Explorer } from "./explore.js";
 import { regionLabels } from "./hierarchy.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock, type Backend, type Miss } from "./mock.js";
@@ -20,6 +21,7 @@ export interface DriveOptions {
   out: string;
   live: boolean;
   secrets: string[];
+  explorer?: Explorer;
 }
 
 export async function drive(options: DriveOptions): Promise<ComparedRun> {
@@ -43,21 +45,36 @@ export async function drive(options: DriveOptions): Promise<ComparedRun> {
   }
 }
 
-async function compareSides({ config: configured, serial, ca, builds, out, live, secrets }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
+async function compareSides({ config: configured, serial, ca, builds, out, live, secrets, explorer }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
   const config = { ...configured, screens: selection.screens.map(({ id }) => configured.screens.find((screen) => screen.id === id)!) };
   const device = new Device(serial);
   const fingerprint = await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
   const crashes = async () => (await device.crashes(config.app.id)).map((crash) => ({ ...crash, summary: redact(crash.summary, secrets) }));
+  const frozen = new Map<string, ReachableScreen>();
   const capture = async (mock: Mock, side: "base" | "head", dir: string) => {
-    const screenshots: string[] = [];
+    const screenshots: Shot[] = [];
     try {
       await device.clearCrashes();
       await device.installClean(config.app.id, join(builds, `${side}.apk`));
       if (config.signIn) await driver.signIn(config.signIn);
       await mkdir(dir, { recursive: true });
       for (const screen of config.screens) {
-        screenshots.push(await driver.capture(screen, dir));
+        if (!("goal" in screen)) {
+          screenshots.push(await driver.capture(screen, dir));
+        } else if (side === "base") {
+          if (!frozen.has(screen.id)) frozen.set(screen.id, await explorer!.reach(screen, join(out, "agent")));
+          screenshots.push(await driver.capture(frozen.get(screen.id)!, dir).catch((error: Error) => {
+            throw error instanceof Inconclusive ? new Inconclusive(`the agent's flow failed its replay on base, so it was not frozen: ${error.message}`) : error;
+          }));
+        } else {
+          const shot = await driver.capture(frozen.get(screen.id)!, dir).catch((error: Error) => {
+            if (error instanceof Inconclusive) return { diverged: redact(error.message, secrets) };
+            throw error;
+          });
+          screenshots.push(shot);
+          if (typeof shot !== "string") continue;
+        }
         await writeFile(join(dir, `${screen.id}.xml`), await device.hierarchy());
       }
     } catch (error) {
@@ -89,8 +106,10 @@ async function compareSides({ config: configured, serial, ca, builds, out, live,
   }
 }
 
+type Shot = string | { diverged: string };
+
 interface Captured {
-  screenshots: string[];
+  screenshots: Shot[];
   misses: Miss[];
   answeredLive: Miss[];
   crashes: Crash[];
@@ -99,13 +118,18 @@ interface Captured {
 async function compareScreens(selection: Selection, before: Captured, after: Captured, out: string, commits: Commits): Promise<Omit<ComparedRun, "backend" | "skipped">> {
   const screens: ScreenResult[] = [];
   for (const [i, { id, evidence }] of selection.screens.entries()) {
-    const comparison = compare(await readFile(before.screenshots[i]), await readFile(after.screenshots[i]));
+    const [baseShot, headShot] = [before.screenshots[i] as string, after.screenshots[i]];
+    if (typeof headShot !== "string") {
+      screens.push({ id, evidence, changed: true, diverged: headShot.diverged.slice(0, reasonLimit) });
+      continue;
+    }
+    const comparison = compare(await readFile(baseShot), await readFile(headShot));
     if (comparison.changed) {
       const crop = join("crops", `${id}.png`);
       await mkdir(join(out, "crops"), { recursive: true });
       await writeFile(join(out, crop), comparison.crop);
       const hierarchy = (screenshot: string) => readFile(screenshot.replace(/\.png$/, ".xml"), "utf8");
-      const labels = regionLabels(await hierarchy(before.screenshots[i]), await hierarchy(after.screenshots[i]), comparison.region);
+      const labels = regionLabels(await hierarchy(baseShot), await hierarchy(headShot), comparison.region);
       screens.push({ id, evidence, changed: true, pixels: comparison.pixels, crop, labels });
     } else {
       screens.push({ id, evidence, changed: false });

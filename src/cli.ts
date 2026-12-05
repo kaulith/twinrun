@@ -13,6 +13,7 @@ import { compare } from "./compare.js";
 import { parseConfig, type Config } from "./config.js";
 import { Device } from "./device.js";
 import { Driver } from "./driver.js";
+import { Explorer, maestroMcp } from "./explore.js";
 import { GitHub } from "./github.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock } from "./mock.js";
@@ -79,6 +80,8 @@ try {
     }
   }
   const adjudicator = (config: Config) => config.ai && new Adjudicator(config.ai.endpoint, config.ai.model, process.env.TWINRUN_AI_KEY);
+  const explorer = (config: Config, serial: string) =>
+    config.ai && new Explorer(config.app.id, config.ai.endpoint, config.ai.model, process.env.TWINRUN_AI_KEY, config.caps.agentSteps, () => maestroMcp(serial));
   const buildSides = async (config: Config, commits: Commits, dir: string): Promise<boolean> => {
     const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
     const files = classify(await builder.changedFiles(commits), config.ignore);
@@ -119,7 +122,7 @@ try {
     const driver = new Driver(serial, config.app.id);
     if (config.signIn) await driver.signIn(config.signIn);
     const screenshots = [];
-    for (const screen of screens) screenshots.push(await driver.capture(screen, out));
+    for (const screen of screens) screenshots.push(await driver.capture("goal" in screen ? await explorer(config, serial)!.reach(screen, out) : screen, out));
     console.log(JSON.stringify(screenshots, null, 2));
   } else if (command === "compare" && base && head && out) {
     const comparison = compare(readFileSync(base), readFileSync(head));
@@ -159,7 +162,8 @@ try {
     console.log(JSON.stringify(commits, null, 2));
   } else if (command === "drive" && serial && ca && builds && out) {
     new X509Certificate(readFileSync(ca));
-    console.log(JSON.stringify(await drive({ config: readConfig(), serial, ca, builds, out, live, secrets }), null, 2));
+    const config = readConfig();
+    console.log(JSON.stringify(await drive({ config, serial, ca, builds, out, live, secrets, explorer: explorer(config, serial) }), null, 2));
   } else if (command === "run" && serial && ca && base && head && out) {
     new X509Certificate(readFileSync(ca));
     const config = readConfig();
@@ -167,7 +171,7 @@ try {
     const scratch = mkdtempSync(join(tmpdir(), "twinrun-run-"));
     try {
       if (!(await buildSides(config, commits, scratch))) throw new Error(`--base ${base} --head ${head}: every changed file is ignored, so no screen is affected`);
-      console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out, live, secrets }), null, 2));
+      console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out, live, secrets, explorer: explorer(config, serial) }), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
     }
@@ -193,7 +197,7 @@ try {
     const scratch = mkdtempSync(join(tmpdir(), "twinrun-record-build-"));
     try {
       await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).apk(sha, join(scratch, "app.apk"));
-      console.log(JSON.stringify(await record(config, serial, ca, join(scratch, "app.apk"), out, secrets), null, 2));
+      console.log(JSON.stringify(await record(config, serial, ca, join(scratch, "app.apk"), out, secrets, explorer(config, serial)), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
     }
@@ -207,7 +211,7 @@ try {
     if (result.head.commit !== head) throw new Error(`result.json head.commit ${result.head.commit}, expected ${head}`);
     const github = new GitHub(repo, token);
     const pr = await github.pullRequestAt(branch, head);
-    const crops = "screens" in result ? result.screens.flatMap((screen) => (screen.changed ? [screen.crop] : [])) : [];
+    const crops = "screens" in result ? result.screens.flatMap((screen) => ("crop" in screen ? [screen.crop] : [])) : [];
     const urls = await github.uploadCrops(Object.fromEntries(crops.map((crop) => [crop, readFileSync(join(out, crop))])));
     const body = renderReport(result, (crop) => urls[crop]);
     console.log(JSON.stringify({ comment: (await github.upsertComment(pr, body, "unaffected" in result)) ?? null }, null, 2));
