@@ -45,7 +45,7 @@ export class Driver {
       await promisify(execFile)("maestro", ["--device", this.serial, "test", ...outputs, flow], { timeout: 300_000 });
     } catch (error) {
       const { stdout, message } = error as { stdout?: string; message: string };
-      throw new Inconclusive(`${what}: ${/FAILED\n\s*(.+)/.exec(stdout ?? "")?.[1] ?? message.trim()}`);
+      throw new Inconclusive(`${what}: ${[...(stdout ?? "").matchAll(/FAILED\n\s*(?=(.+))/g)].at(-1)?.[1] ?? message.trim()}`);
     }
   }
 }
