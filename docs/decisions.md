@@ -507,3 +507,17 @@ the model steps, to keep them warm. On dogfood #92 the model ranks login first; 
 the selection is unchanged. Refines D10 and D19.
 Reverse if: inconclusive runs from the model outnumber the screens it lifts above the cap, or
 selection moves out of Workflow A.
+
+**D48. Recall is measured weekly by reusing Workflows A and B: a scheduled caller passes `since`
+(default branch as it was then, against its tip) to `build.yml`, which builds with `--all` and
+also writes `pr-selection.json` (what selection would have picked for that diff); `drive.yml`
+with `recall: true` drives every configured screen, skips the comment, and `twinrun recall`
+writes to the job summary the share of changed screens selection picked, next to the smoke set's
+share, with each changed screen's evidence or "missed".** Item 28 (2026-12-05). A week of
+merges is one diff, so a miss names a screen but not always the pull request behind it; one run
+a week keeps it inside D19 (about 10 minutes on a free public runner). The drive's ground truth
+is pixels, so a change a capture never shows (an open menu, as #99) counts as unchanged, not as a
+miss. On this repo's sample app (no `build.classes`): run 47493156123, `orders` changed, recall
+100% (selection is every screen there). Measures D10's reverse condition.
+Reverse if: misses cannot be traced to a change often enough to act on; then drive each merged
+pull request's merge commit against its parent instead of the week as one diff.
