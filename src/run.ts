@@ -11,7 +11,7 @@ import { regionLabels } from "./hierarchy.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock, type Backend, type Miss } from "./mock.js";
 import { parseSelection, type Selection } from "./selection.js";
-import { reasonLimit, renderReport, type BackendMode, type ComparedRun, type RunResult, type ScreenResult } from "./report.js";
+import { reasonLimit, renderReport, type BackendMode, type ComparedRun, type RunResult, type ScreenResult, type Side } from "./report.js";
 
 export interface DriveOptions {
   config: Config;
@@ -135,11 +135,14 @@ async function compareScreens(selection: Selection, before: Captured, after: Cap
       screens.push({ id, evidence, changed: false });
     }
   }
-  return {
-    base: { commit: commits.base, misses: before.misses, answeredLive: before.answeredLive, crashes: before.crashes },
-    head: { commit: commits.head, misses: after.misses, answeredLive: after.answeredLive, crashes: after.crashes },
-    screens,
-  };
+  const side = (commit: string, { misses, answeredLive, crashes }: Captured): Side => ({
+    commit,
+    misses: misses.filter((miss) => miss.backend).map(({ method, url }) => ({ method, url })),
+    otherHostMisses: misses.filter((miss) => !miss.backend).length,
+    answeredLive,
+    crashes,
+  });
+  return { base: side(commits.base, before), head: side(commits.head, after), screens };
 }
 
 function redact(text: string, secrets: string[]): string {

@@ -5,7 +5,8 @@ import type { Miss } from "./mock.js";
 
 export interface Side {
   commit: string;
-  misses: Miss[];
+  misses: Request[];
+  otherHostMisses: number;
   answeredLive: Miss[];
   crashes: Crash[];
 }
@@ -76,9 +77,7 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   }
   lines.push("", "## Backend", "", modes[result.backend], "", "Requests nothing answered, by side.", "");
   for (const [name, side] of [["base", base], ["head", head]] as const) {
-    const backend = side.misses.filter((miss) => miss.backend);
-    lines.push(`- ${name}: ${backend.length} to the backend, ${side.misses.length - backend.length} to other hosts`);
-    lines.push(...backend.map(request));
+    lines.push(`- ${name}: ${side.misses.length} to the backend, ${side.otherHostMisses} to other hosts`, ...side.misses.map(request));
   }
   for (const [name, side] of [["base", base], ["head", head]] as const) {
     if (side.answeredLive.length > 0) lines.push("", `Answered live on ${name}, missing from the recording:`, "", ...side.answeredLive.map((miss) => request(miss).trimStart()));
@@ -86,7 +85,9 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
   return `${lines.join("\n")}\n`;
 }
 
-function request({ method, url }: Miss): string {
+type Request = Pick<Miss, "method" | "url">;
+
+function request({ method, url }: Request): string {
   return `  - ${code(`${method} ${url.replace(/\s/g, encodeURIComponent)}`)}`;
 }
 
@@ -132,10 +133,16 @@ function commit(value: unknown, at: string): string {
 }
 
 function side(value: unknown, at: string): Side {
-  const { misses, answeredLive, crashes } = record(value, at);
+  const { misses, otherHostMisses, answeredLive, crashes } = record(value, at);
+  if (typeof otherHostMisses !== "number" || !Number.isInteger(otherHostMisses) || otherHostMisses < 0) fail(`${at}.otherHostMisses`, "expected a whole number of at least 0");
   return {
     commit: commit(value, at),
-    misses: requests(misses, `${at}.misses`),
+    misses: list(misses, `${at}.misses`).map((item, i) => {
+      const { method, url, ...rest } = record(item, `${at}.misses[${i}]`);
+      if (typeof method !== "string" || typeof url !== "string" || Object.keys(rest).length > 0) fail(`${at}.misses[${i}]`, "expected a method and a url alone");
+      return { method, url };
+    }),
+    otherHostMisses,
     answeredLive: requests(answeredLive, `${at}.answeredLive`),
     crashes: list(crashes, `${at}.crashes`).map((item, i) => {
       const { kind, summary } = record(item, `${at}.crashes[${i}]`);
