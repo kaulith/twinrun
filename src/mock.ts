@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import type { Config } from "./config.js";
-import type { Device } from "./device.js";
+import type { Emulator } from "./device.js";
 import { Inconclusive } from "./inconclusive.js";
 import { until } from "./until.js";
 
@@ -36,12 +36,12 @@ interface Server {
 
 export class Mock {
   private constructor(
-    private readonly device: Device,
+    private readonly device: Emulator,
     private readonly processes: Server[],
     private readonly scratch: string,
   ) {}
 
-  static async start(device: Device, backend: Backend, live = false): Promise<Mock> {
+  static async start(device: Emulator, backend: Backend, live = false): Promise<Mock> {
     return Mock.launch(device, backend.hosts, async (scratch, processes) => {
       const spec = "spec" in backend ? await Mock.prism(backend.spec, scratch, processes) : [];
       return [
@@ -55,7 +55,7 @@ export class Mock {
     });
   }
 
-  static async record(device: Device, hosts: string[], recording: string): Promise<Mock> {
+  static async record(device: Emulator, hosts: string[], recording: string): Promise<Mock> {
     return Mock.launch(device, hosts, async (scratch) => [["-s", recordAddon, "--set", `refused=${join(scratch, "misses.jsonl")}`, "--set", `recording=${recording}`]]);
   }
 
@@ -72,7 +72,7 @@ export class Mock {
     return [["--set", `spec_server=http://127.0.0.1:${prism.port}`], basePaths.flatMap((path) => ["--set", `spec_base_paths=${path}`])].flat();
   }
 
-  private static async launch(device: Device, hosts: string[], addon: (scratch: string, processes: Server[]) => Promise<string[][]>): Promise<Mock> {
+  private static async launch(device: Emulator, hosts: string[], addon: (scratch: string, processes: Server[]) => Promise<string[][]>): Promise<Mock> {
     const scratch = await mkdtemp(join(tmpdir(), "twinrun-mock-"));
     await writeFile(join(scratch, "misses.jsonl"), "");
     await writeFile(join(scratch, "live.jsonl"), "");

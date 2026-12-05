@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Config } from "./config.js";
-import { Device } from "./device.js";
+import { Emulator } from "./device.js";
 import { Driver } from "./driver.js";
 import type { Explorer } from "./explore.js";
 import { Inconclusive } from "./inconclusive.js";
@@ -16,7 +16,7 @@ export interface Recording {
 }
 
 export async function record(config: Config, serial: string, ca: string, apk: string, har: string, secrets: string[], explorer?: Explorer): Promise<Recording> {
-  const device = new Device(serial);
+  const device = new Emulator(serial);
   await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
   const scratch = await mkdtemp(join(tmpdir(), "twinrun-record-"));

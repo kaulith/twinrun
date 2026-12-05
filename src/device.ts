@@ -6,26 +6,14 @@ import { promisify } from "node:util";
 import { Inconclusive } from "./inconclusive.js";
 import { until } from "./until.js";
 
-export interface Fingerprint {
-  image: string;
-  emulator: string;
-  gpu: string;
-  size: string;
-  sizeOverride: string;
-  density: string;
-  densityOverride: string;
-  fontScale: string;
-  locale: string;
-  nightMode: string;
-  navigationMode: string;
-  windowAnimationScale: string;
-  transitionAnimationScale: string;
-  animatorDurationScale: string;
-  demoMode: string;
-  airplaneMode: string;
+export type Fingerprint = Record<string, string>;
+
+export interface Device {
+  ready(ca: string): Promise<Fingerprint>;
+  check(expected: Fingerprint): Promise<Fingerprint>;
 }
 
-const pinned: Partial<Fingerprint> = {
+const pinned: Fingerprint = {
   sizeOverride: "none",
   densityOverride: "none",
   fontScale: "1.0",
@@ -75,7 +63,7 @@ const demoCommands = [
 
 const userCertificates = "/data/misc/user/0/cacerts-added";
 
-export class Device {
+export class Emulator implements Device {
   constructor(private readonly serial: string) {}
 
   async ready(ca: string): Promise<Fingerprint> {
@@ -219,10 +207,10 @@ export function demoModeMissing(dump: string): string[] {
   ];
 }
 
-export function matchFingerprint(expected: Partial<Fingerprint>, actual: Fingerprint): void {
+export function matchFingerprint(expected: Fingerprint, actual: Fingerprint): void {
   const drifted = Object.entries(expected)
-    .filter(([key, value]) => actual[key as keyof Fingerprint] !== value)
-    .map(([key, value]) => `${key} ${actual[key as keyof Fingerprint]}, expected ${value}`);
+    .filter(([key, value]) => actual[key] !== value)
+    .map(([key, value]) => `${key} ${actual[key]}, expected ${value}`);
   if (drifted.length > 0) throw new Inconclusive(drifted.join("; "));
 }
 

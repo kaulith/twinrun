@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { countModels, readBuilds, type Commits } from "./build.js";
 import { compare } from "./compare.js";
 import type { Config, ReachableScreen } from "./config.js";
-import { Device, type Crash } from "./device.js";
+import { Emulator, type Crash } from "./device.js";
 import { Driver } from "./driver.js";
 import type { Explorer } from "./explore.js";
 import { regionLabels } from "./hierarchy.js";
@@ -47,7 +47,7 @@ export async function drive(options: DriveOptions): Promise<ComparedRun> {
 
 async function compareSides({ config: configured, serial, ca, builds, out, live, secrets, explorer }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
   const config = { ...configured, screens: selection.screens.map(({ id }) => configured.screens.find((screen) => screen.id === id)!) };
-  const device = new Device(serial);
+  const device = new Emulator(serial);
   const fingerprint = await device.ready(ca);
   const driver = new Driver(serial, config.app.id);
   const crashes = async () => (await device.crashes(config.app.id)).map((crash) => ({ ...crash, summary: redact(crash.summary, secrets) }));

@@ -11,7 +11,7 @@ import { Analyzer } from "./analyzer.js";
 import { Builder, type Commits } from "./build.js";
 import { compare } from "./compare.js";
 import { parseConfig, type Config } from "./config.js";
-import { Device } from "./device.js";
+import { Emulator, type Device } from "./device.js";
 import { Driver } from "./driver.js";
 import { Explorer, maestroMcp } from "./explore.js";
 import { GitHub } from "./github.js";
@@ -22,13 +22,14 @@ import { fitComment, parseResult, renderRecall, renderReport } from "./report.js
 import { drive } from "./run.js";
 import { debugTrustFiles } from "./init.js";
 import { record } from "./record.js";
+import { Simulator } from "./simulator.js";
 import { classify, measureRecall, parseSelection, selectScreens } from "./selection.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 const usage = `usage: twinrun --version
-       twinrun device ready --serial <serial> --ca <pem>
-       twinrun device check --serial <serial> --fingerprint <json>
+       twinrun device ready (--serial <serial> | --udid <udid>) --ca <pem>
+       twinrun device check (--serial <serial> | --udid <udid>) --fingerprint <json>
        twinrun mock --serial <serial> --har <har> --backend-host <host>...
        twinrun capture --serial <serial> --screen <id>... --out <dir>   (from the app repo root)
        twinrun compare --base <png> --head <png> --out <png>
@@ -52,6 +53,7 @@ try {
     options: {
       version: { type: "boolean" },
       serial: { type: "string" },
+      udid: { type: "string" },
       ca: { type: "string" },
       fingerprint: { type: "string" },
       har: { type: "string" },
@@ -73,12 +75,16 @@ try {
   });
   const command = positionals.join(" ");
   const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", "java") : "java";
-  const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false, all = false, module, commit: recorded } = values;
+  const { serial, udid, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false, all = false, module, commit: recorded } = values;
   for (const file of localFiles) {
     if (isAbsolute(file) || normalize(file).startsWith("..") || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`--local-file ${file}: expected a file inside this checkout`);
     }
   }
+  const device = (): Device => {
+    if (serial && udid) throw new Error("--serial and --udid: expected one of them");
+    return udid ? new Simulator(udid) : new Emulator(serial!);
+  };
   const adjudicator = (config: Config) => config.ai && new Adjudicator(config.ai.endpoint, config.ai.model, process.env.TWINRUN_AI_KEY);
   const explorer = (config: Config, serial: string) =>
     config.ai && new Explorer(config.app.id, config.ai.endpoint, config.ai.model, process.env.TWINRUN_AI_KEY, config.caps.agentSteps, () => maestroMcp(serial));
@@ -100,14 +106,14 @@ try {
   };
   if (values.version) {
     console.log(version);
-  } else if (command === "device ready" && serial && ca) {
+  } else if (command === "device ready" && (serial || udid) && ca) {
     // a path that is not a certificate is bad input, not an inconclusive device
     new X509Certificate(readFileSync(ca));
-    console.log(JSON.stringify(await new Device(serial).ready(ca), null, 2));
-  } else if (command === "device check" && serial && fingerprint) {
-    console.log(JSON.stringify(await new Device(serial).check(JSON.parse(readFileSync(fingerprint, "utf8"))), null, 2));
+    console.log(JSON.stringify(await device().ready(ca), null, 2));
+  } else if (command === "device check" && (serial || udid) && fingerprint) {
+    console.log(JSON.stringify(await device().check(JSON.parse(readFileSync(fingerprint, "utf8"))), null, 2));
   } else if (command === "mock" && serial && har && backendHosts) {
-    const mock = await Mock.start(new Device(serial), { hosts: backendHosts, har, signInRequests: [] });
+    const mock = await Mock.start(new Emulator(serial), { hosts: backendHosts, har, signInRequests: [] });
     console.error("serving the HAR; Ctrl-C stops it and prints the misses");
     await once(process, "SIGINT");
     console.log(JSON.stringify(await mock.stop(), null, 2));
