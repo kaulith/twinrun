@@ -119,6 +119,26 @@ test("a reached screen missing from the config is skipped with that reason", () 
   assert.deepEqual(pickScreens({ files: code, reached, config, all: false }).skipped, [{ id: "refunds", reason: "reached, but not a screen in .github/twinrun.yml" }]);
 });
 
+test("a screen state is picked when the graph reaches the screen it is a state of", () => {
+  const states = parseConfig(`app:
+  id: com.northwind.orders
+build:
+  command: ./gradlew :app:assembleDebug
+  apk: app/build/outputs/apk/debug/app-debug.apk
+  classes: [app/build/classes]
+backend:
+  hosts: [api.northwind.example.com]
+screens:
+  - { id: orders, deepLink: "northwind://orders", identity: { text: Orders } }
+  - { id: orders_sort_menu, stateOf: orders, flow: .github/twinrun/flows/orders_sort_menu.yaml, identity: { text: Oldest first } }
+`);
+  const reached = [{ id: "orders", hop: 0, chain: ["OrdersScreen.kt"] }];
+  assert.deepEqual(pickScreens({ files: code, reached, config: states, all: false }).screens, [
+    { id: "orders", evidence: "OrdersScreen.kt, hop 0" },
+    { id: "orders_sort_menu", evidence: "OrdersScreen.kt, hop 0" },
+  ]);
+});
+
 test("the all label selects every configured screen past the cap", () => {
   assert.deepEqual(pickScreens({ files: code, reached: [], config, all: true }).screens.map((screen) => screen.id), ["orders", "order_detail", "invoices"]);
 });
