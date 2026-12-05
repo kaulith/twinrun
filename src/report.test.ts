@@ -46,7 +46,7 @@ test("a result whose crop lies outside crops/<id>.png fails", () => {
   const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174", misses: [], answeredLive: [], crashes: [] };
   const result = { backend: "fixtures", base: side, head: side, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true, pixels: 1204, crop: "../.github/workflows/orders.png", labels: [] }], skipped: [] };
   assert.throws(() => parseResult(JSON.stringify(result)), {
-    message: "result.json screens[0]: expected changed false alone, or changed true with whole pixels above 0 and crop crops/orders.png",
+    message: "result.json screens[0]: expected changed false alone, changed true with diverged, or changed true with whole pixels above 0 and crop crops/orders.png",
   });
 });
 
@@ -95,4 +95,10 @@ test("weekly recall lists each changed screen with its evidence or as missed", (
   const picked = { screens: [{ id: "order_detail", evidence: "OrderRow.kt, hop 0" }], skipped: [] };
   const report = renderRecall(result, picked, { changed: ["order_detail", "invoices"], missed: ["invoices"], recall: 0.5, smokeRecall: 1 });
   assert.match(report, /Selection recall: 50%\. Smoke set recall: 100%\.\n\n\| Screen \| Selection would have picked it \|\n\| --- \| --- \|\n\| order_detail \| `OrderRow\.kt, hop 0` \|\n\| invoices \| \*\*missed\*\* \|\n$/);
+});
+
+test("a screen whose frozen flow diverged on head reads back and shows the reason", () => {
+  const diverged = { id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true, diverged: 'screen orders: Element not found: Text matching regex: "Orders"' };
+  const result = { backend: "fixtures", base: { ...sideWithoutMisses, commit: "a".repeat(40) }, head: { ...sideWithoutMisses, commit: "b".repeat(40) }, screens: [diverged], skipped: [] };
+  assert.match(renderReport(parseResult(JSON.stringify(result)), (crop) => crop), /## orders\n\nSelected by `OrdersScreen\.kt, hop 0`\.\n\nHead diverged from the flow the agent froze on base:\n\n```\nscreen orders: Element not found/);
 });

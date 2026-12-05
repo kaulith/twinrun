@@ -45,3 +45,9 @@ test("ai with no settings is the free model in the job, and no ai is off", () =>
   assert.deepEqual(parseConfig(`${dogfood}ai:\n`).ai, { endpoint: "http://127.0.0.1:11434/v1", model: "granite4:micro" });
   assert.equal(parseConfig(dogfood).ai, undefined);
 });
+
+test("a screen reached by a goal needs an ai endpoint, not the free model in the job", () => {
+  assert.throws(() => parseConfig(`${dogfood.replace("flow: .github/twinrun/flows/leaderboard.yaml", "goal: the leaderboard")}ai:\n`), {
+    message: "screens[4].goal: needs ai.endpoint, a model that explores toward it; the free model in the job cannot (S9)",
+  });
+});
