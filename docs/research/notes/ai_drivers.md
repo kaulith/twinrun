@@ -368,5 +368,19 @@ freezes it, and replays it on head.
 - A small model's flow is only as good as its last check; the base replay is the check that
   matters, and its failure is the agent's, so it is inconclusive rather than a finding.
 
+- No divergence (2026-12-05): the same scripted model, dogfood `bcbe095` base, head changing the
+  leaderboard rows from "resolved" to "closed" with the Ranking tab untouched. Base explored in
+  three turns (inspect, tap Ranking, submit) and replayed; head replayed the frozen flow and the
+  report showed the leaderboard as changed, 2878 pixels, labels `5 resolved` (base) and `5 closed`
+  (head), no divergence line. Exit 0 in 134s.
+- Sign-in time (item 10 left 70s against S2's 22s unexplained): the same flow commands on the S1
+  AVD take 39s on the first `maestro test` after a cold boot and 33 to 34s after it. Maestro's log:
+  2s to connect, then each tap or text input 2.5 to 3s (it waits for the screen to settle) over 14
+  commands, 29s; the app's own sign in is 1.2s from the tap to "Resolved today". twinrun adds one
+  `maestro test` and nothing around it, so the time is the flow's length under Maestro, not
+  twinrun's. The 70s was never measured: it was a 97s `twinrun navigate` run less a 29s screen,
+  so it also held the CLI's start, readiness and the mock's start. S2's 22s was also an estimate,
+  a share of a 36s flow, so neither number is a sign-in time to compare against.
+
 ### Gaps
 - No hosted model was tried (D19); the product's loop was proven with a scripted model.

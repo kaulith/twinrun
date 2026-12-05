@@ -453,5 +453,19 @@ Measured on the dogfood app (`bwhtech/helpdesk_mobile`) with the S3 inputs.
   the layouts and menus that reference it to the Kotlin or Java file using them; a theme or style
   stays global. twinrun's own config and flows are ignored. An activity's id drops `Activity`,
   so the sample app's registry gives `orders`, its config id.
-- **Open.** Translation-only changes need a locale switch (section 3); a config screen id must
-  still equal its registry id for any other naming.
+- **Open.** Translation-only changes need a locale switch (section 3).
+
+## 8. Layout-only strings and screen states, end to end (2026-12-05)
+
+- D49's layout carry on CI: the sample app's orders screen now inflates `orders_footer.xml`, whose
+  text is `@string/orders_footer` (`01efd11`). Probe kaulith/twinrun#15 changed only that string;
+  Workflow B (run 47552004941) selected `orders` by `OrdersActivity.java, hop 0`, 1803 changed
+  pixels, labels `Prices include tax` (base) and `Prices include sales tax` (head). Offline
+  `twinrun select` gave the same evidence. Closed, branch deleted.
+- Screen states (D54): dogfood #99 (base `83cb603`, head `be2d5cc`) on the S1 AVD with
+  `tickets_sort_menu` (state of `tickets`) and `leaderboard_period_menu` (state of `leaderboard`),
+  from a scratch config with `build.classes` under `app/` (the module was renamed to `android/`
+  later): both selected by their screen's file at hop 0, 250 pixels (check mark beside the current
+  sort, rounder corners) and 98 pixels (corners); the three plain screens unchanged, `reports` and
+  `report_builder` skipped as not in config. Exit 0. The dogfood config gains both states in
+  bwhtech/helpdesk_mobile#128.

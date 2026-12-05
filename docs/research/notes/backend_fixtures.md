@@ -450,3 +450,19 @@ ticket_detail by deep link, leaderboard.
   reaching the proxy. Readiness now enables Wi-Fi and waits up to 60 s for any route, inconclusive
   otherwise (checked: Wi-Fi disabled gave `timed out waiting for a network route on the device`
   in 60 s; a boot with Wi-Fi disabled readied in 4 s once it was enabled).
+
+## 15. The mock on a port the OS gives, and item 17 from the S1 HAR (2026-12-05)
+
+- `mitmdump --listen-host 127.0.0.1 -p 0` (12.2.3) logs `HTTP(S) proxy listening at
+  127.0.0.1:60730.`; Prism 5.16.0 with `--port 0` logs `Prism is listening on
+  http://127.0.0.1:60815`. Both bind before printing, so the line is the port (D53).
+- On the S1 AVD with 8080 still held by the unrelated node server: four mock starts took 61646,
+  61907, 62270 and 62546. Probe kaulith/twinrun#15 ran Prism and mitmdump the same way on CI.
+- Item 17 again from `spikes/s1/dashboard.har`: that file and develop's committed
+  `.github/twinrun/dashboard.har` are the same bytes (sha1 `3a46e8a5`), so the tick on develop's
+  copy already stood on the S1 HAR. Rerun anyway from the spikes path on develop `bcbe095` (with
+  #125), the three sign-in URLs kept recorded, sign-in ending on the bottom navigation, fresh install
+  per scenario: `default` listed tickets, `empty` "No tickets", `error` "Couldn't load tickets" with
+  Retry, `long-text` stretched titles; 0 backend misses, 56 to 60 to other hosts, 41s a scenario.
+  Capture `~/Downloads/twinrun-ticket-list-scenarios-from-s1-har.png`.
+

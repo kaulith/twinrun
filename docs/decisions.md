@@ -570,3 +570,25 @@ section 14). Probe #14: build step 75 s cold, 32 s warm, 324 MB. No new action: 
 v6.1.0 (MIT) is already pinned for D44. Refines D29.
 Reverse if: GitHub lets a `pull_request` run write a scope other runs read, or a privileged job
 needs a cache, then it gets its own key that no `pull_request` run can write.
+
+**D53. The mock's processes take a port the OS gives (`-p 0` for mitmdump, `--port 0` for Prism)
+and twinrun reads the bound port from each one's listening line; the device proxy points at it.**
+Device track (2026-12-05, `docs/research/notes/backend_fixtures.md` section 15). A fixed 8080 broke
+every run on a machine where another server held it, as on the user's Mac. mitmdump 12.2.3 logs
+`HTTP(S) proxy listening at 127.0.0.1:60730.` and Prism 5.16.0 `Prism is listening on
+http://127.0.0.1:60815`, so no port is chosen ahead and none can be taken between choosing and
+binding. Refines D13 and D40 (Prism's 8081).
+Reverse if: either tool stops printing its bound port; then bind a free port in Node first and
+pass it, accepting the small race.
+
+**D54. A config screen can be a state of a registry screen (`stateOf: tickets`): an open menu or
+sheet reached by its own flow. Selection picks every state of a screen the graph reaches, with that
+screen's evidence.** Device track (2026-12-05, `docs/research/notes/impact_mapping.md` section 8).
+Dogfood #99 changed only open menus; its five screens were captured closed, 0 pixels each. A
+config id must equal a registry id to be selected (D41), so a menu screen under its own id was
+never picked. With the ticket sort menu and the ranking period menu as states, #99 shows 250 and
+98 changed pixels. The state's id names its files; `stateOf` is not checked against the registry,
+which only exists at selection time.
+Reverse if: states crowd the cap on ordinary changes; then a state is picked only when the changed
+file is the one that draws it.
+
