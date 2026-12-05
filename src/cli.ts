@@ -4,7 +4,7 @@ import { X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, normalize } from "node:path";
+import { dirname, isAbsolute, join, normalize } from "node:path";
 import { parseArgs } from "node:util";
 import { Adjudicator } from "./adjudicate.js";
 import { Analyzer } from "./analyzer.js";
@@ -19,6 +19,8 @@ import { Mock } from "./mock.js";
 import { buildRegistry, readSources } from "./registry.js";
 import { parseResult, renderRecall, renderReport } from "./report.js";
 import { drive } from "./run.js";
+import { debugTrustFiles } from "./init.js";
+import { record } from "./record.js";
 import { classify, measureRecall, parseSelection, selectScreens } from "./selection.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -37,6 +39,9 @@ const usage = `usage: twinrun --version
        twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
        twinrun run --serial <serial> --ca <pem> --base <commit> --head <commit> --out <dir>
                    [--local-file <path>...] [--live] [--all]   (from the app repo root)
+       twinrun init --module <dir>   (from the app repo root)
+       twinrun record --serial <serial> --ca <pem> --commit <commit> --out <har> [--local-file <path>...]
+                      (from the app repo root)
        twinrun comment --out <dir> --repo <owner/name> --branch <owner:branch> --head <sha>
                        (GITHUB_TOKEN in the environment)`;
 
@@ -59,13 +64,15 @@ try {
       branch: { type: "string" },
       live: { type: "boolean" },
       all: { type: "boolean" },
+      module: { type: "string" },
+      commit: { type: "string" },
     },
     allowPositionals: true,
   });
   const command = positionals.join(" ");
   const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", "java") : "java";
   const secrets = Object.entries(process.env).flatMap(([name, value]) => (name.startsWith("MAESTRO_") && value ? [value] : []));
-  const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false, all = false } = values;
+  const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false, all = false, module, commit: recorded } = values;
   for (const file of localFiles) {
     if (isAbsolute(file) || normalize(file).startsWith("..") || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
       throw new Error(`--local-file ${file}: expected a file inside this checkout`);
@@ -161,6 +168,32 @@ try {
     try {
       if (!(await buildSides(config, commits, scratch))) throw new Error(`--base ${base} --head ${head}: every changed file is ignored, so no screen is affected`);
       console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out, live, secrets }), null, 2));
+    } finally {
+      rmSync(scratch, { recursive: true });
+    }
+  } else if (command === "init" && module) {
+    const manifest = join(module, "src", "main", "AndroidManifest.xml");
+    if (!statSync(manifest, { throwIfNoEntry: false })?.isFile()) throw new Error(`--module ${module}: expected ${manifest}`);
+    const done = ({ path, content }: { path: string; content: string }) => {
+      const existing = statSync(path, { throwIfNoEntry: false }) && readFileSync(path, "utf8");
+      return existing && (existing === content || existing.includes("<debug-overrides"));
+    };
+    const files = debugTrustFiles(module, readFileSync(manifest, "utf8"), (name) => readFileSync(join(module, "src", "main", "res", "xml", `${name}.xml`), "utf8")).filter((file) => !done(file));
+    const existing = files.find((file) => statSync(file.path, { throwIfNoEntry: false }));
+    if (existing) throw new Error(`${existing.path}: already exists; merge this into it by hand:\n${existing.content}`);
+    for (const file of files) {
+      mkdirSync(dirname(file.path), { recursive: true });
+      writeFileSync(file.path, file.content);
+    }
+    console.log(JSON.stringify({ written: files.map((file) => file.path) }, null, 2));
+  } else if (command === "record" && serial && ca && recorded && out) {
+    new X509Certificate(readFileSync(ca));
+    const config = readConfig();
+    const sha = commit("--commit", recorded);
+    const scratch = mkdtempSync(join(tmpdir(), "twinrun-record-build-"));
+    try {
+      await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).apk(sha, join(scratch, "app.apk"));
+      console.log(JSON.stringify(await record(config, serial, ca, join(scratch, "app.apk"), out), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
     }
