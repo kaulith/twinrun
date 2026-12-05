@@ -603,3 +603,41 @@ boot 6 s. Maestro cannot see the iOS status bar, so the clock is checked by `sta
 D23's flow assertion. iOS counterpart of D7 and D22.
 Reverse if: `simctl` loses a setter or getter used here, or Maestro's iOS hierarchy comes to
 include the status bar, then the clock is asserted in the flow as on Android.
+
+**D56. On iOS the app's traffic reaches the mock through a small dylib twinrun injects into the app's
+process only: `simctl launch` with `SIMCTL_CHILD_DYLD_INSERT_LIBRARIES` and `SIMCTL_CHILD_TWINRUN_PROXY`
+(the mock's address); the dylib answers the system proxy lookups (`CFNetworkCopySystemProxySettings`,
+`SCDynamicStoreCopyProxies`, `...WithOptions`) with it. The mock's CA goes into the simulator's own
+trust store with `simctl keychain add-root-cert`. The host's proxy and network settings are never
+touched.** S11 (2026-12-06, `docs/research/notes/ios.md` section 2): the simulator follows the Mac's
+system proxy and ignores proxy environment variables, and changing the Mac's proxy is all or nothing
+and a system change. The dogfood iPhone app rendered its dashboard from the Android HAR with 0 misses
+and 0 upstream connections; unrecorded URLs got the mock's 404. Maestro's `launchApp` drops the
+variables, so twinrun launches the app (D57). Not covered: networking outside the app's process
+(web view content, `ASWebAuthenticationSession`, background transfers), which goes upstream; the
+comment says so when an app uses them. iOS counterpart of D4, D5 and D14.
+Reverse if: the simulator gets a per-device proxy setting, or `DYLD_INSERT_LIBRARIES` stops working
+for simulator apps; then that setting, or a debug-only proxy in the app as D5's NSC is on Android.
+
+**D57. An iOS screen is reached with twinrun doing what the flow cannot: terminate the app, launch it
+with D56's variables, and open the screen's deep link with `simctl openurl`; the generated flow then
+holds the screen's committed flow if any, the identity assertion and `takeScreenshot`. An iOS flow
+never uses `launchApp`, `stopApp`, `openLink` or `hideKeyboard`; sign-in flows start from the
+launched app.** S12 (2026-12-06, `docs/research/notes/ios.md` section 3): Maestro 2.11 on iOS 27
+reached the dogfood ticket detail by link (12 s) and by the committed list flow (16 s), and a wrong
+identity failed as D15 wants. Maestro's `openLink` raises "Open in …?" and a tap meant for it hit the
+app behind; `simctl openurl` raises none. Text entry: `longPressOn` puts the cursor at the end of a
+field, the keyboard's `done` key submits, secure fields take input but stay out of screenshots. The
+status bar is checked by D55, not in the flow. iOS form of D23.
+Reverse if: Maestro's iOS `launchApp` passes environment variables and `openLink` stops raising the
+dialog; then iOS flows take D23's shape.
+
+**D58. An iOS side builds with `xcodebuild` for the simulator keeping Xcode's default ad hoc signing
+(no team, no certificate), and the `.app` is zipped with `ditto -c -k --keepParent` into Workflow A's
+artifact. CI runs on a standard macOS runner (free on public repos, D19), with Gradle and
+Kotlin/Native caches for a KMP app as D52.** S13 (2026-12-06, `docs/research/notes/ios.md` section
+4): probe #16 on `macos-26` built the dogfood base in 405 s cold and head in 76 s warm, about 8 MB
+zipped a side; locally 32 s and 18 s. `CODE_SIGNING_ALLOWED=NO` builds, but the app then cannot write
+its Keychain and sign in fails. iOS counterpart of D27 and D29.
+Reverse if: the simulator stops accepting ad hoc signed apps, or macOS runners stop being free for
+public repos; then the iOS track is opt-in only.
