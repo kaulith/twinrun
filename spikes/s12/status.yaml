@@ -1,0 +1,6 @@
+appId: com.apple.Preferences
+---
+- stopApp
+- openLink: "App-prefs:General"
+- assertVisible: About
+- assertVisible: "12:00"

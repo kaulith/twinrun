@@ -1,0 +1,6 @@
+appId: com.apple.Preferences
+---
+- stopApp
+- launchApp
+- assertVisible: General
+- assertVisible: "12:00"

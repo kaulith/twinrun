@@ -1,0 +1,5 @@
+appId: com.apple.Preferences
+---
+- stopApp
+- launchApp
+- assertVisible: Ranking

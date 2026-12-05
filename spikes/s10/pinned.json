@@ -1,0 +1,16 @@
+{
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
+  "runtimeBuild": "24A434",
+  "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+  "xcode": "Xcode 27.2 Build version 27B52",
+  "screen": "1206x2622",
+  "timeZone": "IST",
+  "clock": "12:00 ",
+  "battery": "2, Battery Level: 100, Not Charging: 0",
+  "appearance": "light",
+  "contentSize": "large",
+  "increaseContrast": "disabled",
+  "languages": "en-US",
+  "locale": "en_US",
+  "reduceMotion": "0"
+}
