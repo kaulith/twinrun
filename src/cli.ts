@@ -45,6 +45,7 @@ const usage = `usage: twinrun --version
        twinrun comment --out <dir> --repo <owner/name> --branch <owner:branch> --head <sha>
                        (GITHUB_TOKEN in the environment)`;
 
+  const secrets = Object.entries(process.env).flatMap(([name, value]) => (name.startsWith("MAESTRO_") && value ? [value] : []));
 try {
   const { values, positionals } = parseArgs({
     options: {
@@ -71,7 +72,6 @@ try {
   });
   const command = positionals.join(" ");
   const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", "java") : "java";
-  const secrets = Object.entries(process.env).flatMap(([name, value]) => (name.startsWith("MAESTRO_") && value ? [value] : []));
   const { serial, ca, fingerprint, har, "backend-host": backendHosts, screen: screenIds, out, base, head, "local-file": localFiles = [], builds, repo, branch, live = false, all = false, module, commit: recorded } = values;
   for (const file of localFiles) {
     if (isAbsolute(file) || normalize(file).startsWith("..") || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
@@ -193,7 +193,7 @@ try {
     const scratch = mkdtempSync(join(tmpdir(), "twinrun-record-build-"));
     try {
       await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).apk(sha, join(scratch, "app.apk"));
-      console.log(JSON.stringify(await record(config, serial, ca, join(scratch, "app.apk"), out), null, 2));
+      console.log(JSON.stringify(await record(config, serial, ca, join(scratch, "app.apk"), out, secrets), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
     }
@@ -216,7 +216,8 @@ try {
     throw new Error(usage);
   }
 } catch (error) {
-  console.error(error instanceof Inconclusive ? `inconclusive: ${error.message}` : (error as Error).message);
+  const message = secrets.reduce((text, secret) => text.replaceAll(secret, "***"), (error as Error).message);
+  console.error(error instanceof Inconclusive ? `inconclusive: ${message}` : message);
   process.exitCode = error instanceof Inconclusive ? 2 : 1;
 }
 
