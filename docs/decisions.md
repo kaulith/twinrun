@@ -560,3 +560,13 @@ flows stay the free path. The key is `TWINRUN_AI_KEY`, a secret Workflow B passe
 step; the agent sees only base. Refines D3, D16, D17 and D47.
 Reverse if: a free model explores a screen within a few minutes on a public runner, then `ai:`
 alone covers goals; or head divergence turns out mostly harness noise (D3).
+
+**D52. Workflow A caches the Gradle user home with `actions/cache` (`~/.gradle/caches`,
+`~/.gradle/wrapper`), keyed on the app's Gradle files, only when the app has a Gradle wrapper.
+GitHub scopes a cache saved by a `pull_request` run to that pull request, so PR code never writes a
+cache another PR, the default branch or a privileged job restores; Workflow B's jobs restore none
+(D30).** Carried gap since item 14 (2026-12-05, `docs/research/notes/ci_infra_signals.md`
+section 14). Probe #14: build step 75 s cold, 32 s warm, 324 MB. No new action: `actions/cache`
+v6.1.0 (MIT) is already pinned for D44. Refines D29.
+Reverse if: GitHub lets a `pull_request` run write a scope other runs read, or a privileged job
+needs a cache, then it gets its own key that no `pull_request` run can write.

@@ -491,3 +491,28 @@ app's title, head enlarges it (`setTextSize(32)`).
   from a link (`probe/crash`): `twinrun run` exit 2 in 46 s, reason `head: the app stopped: crash
   java.lang.IllegalStateException: Order 1042 has no lines (OrdersActivity.java:26); screen orders:
   Assertion is false: "Orders" is visible`. CI probe kaulith/twinrun#12 carries the same change.
+
+## 14. Gradle cache in Workflow A (2026-12-05)
+
+Workflow A ran every build with an empty Gradle user home: about 4 minutes a dogfood build, 66 s
+base on the sample app (section 10).
+
+GitHub's rules for who reads a cache
+([dependency caching reference](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)):
+a `pull_request` run saves into the scope of `refs/pull/<n>/merge`, restored only by later runs of
+that pull request, never by the base branch or other pull requests; it reads its own scope, the
+base branch and the default branch. `workflow_run` and other low-trust triggers get read-only
+access to the default branch's scope. So a cache written by PR code stays with that PR, and the
+privileged jobs (Workflow B's drive and publish, `workflow_run`) restore no cache at all (D30).
+Anyone who can open a PR reads the default branch's caches, so no cache holds a secret; the Gradle
+user home holds downloaded dependencies and build outputs, no credentials.
+
+`actions/cache` v6.1.0 (MIT, already pinned for Ollama, D44) over `~/.gradle/caches` and
+`~/.gradle/wrapper`, keyed on the hash of the app's Gradle files, prefix restore. Only when the
+app has a Gradle wrapper. The weekly recall build (default branch, D48) writes the default scope
+every PR can read.
+
+Probe kaulith/twinrun#14 (sample app touched so a build runs), run 47551009922:
+- Attempt 1, cold: `Cache not found`, build step 75 s, job 92 s, 324 MB saved under
+  `refs/pull/14/merge`.
+- Attempt 2, warm: cache hit, restore 3 s, build step 32 s, job 49 s; exact hit, nothing saved.
