@@ -38,6 +38,16 @@ build 27B52, macOS 27.2.1 on an M-series Mac), 2026-12-05. Spike files in `spike
 - During the reboot test the simulator's PosterBoard (wallpaper) process crashed 10 s after it
   started (`PosterBoard-2026-12-05-233943.ips`, parent `launchd_sim`), and macOS showed its crash
   dialog to the user. The run went on; screenshots after it were normal. Readiness avoids reboots.
+- Over the whole session (2026-12-05 23:37 to 2026-12-06 01:32) the booted `twinrun-ios` wrote 81
+  crash reports from its own system services, none from the app under test: `AppIntentsLiveEntityService`
+  25 (`EXC_BREAKPOINT`, recurring every few minutes while booted), `intelligencetasksd` 25, and one
+  each of PosterBoard, `tccd`, `chronod`, `intelligenceflowd`, `UsageTrackingAgent`,
+  `SettingsSearchReindexService` and `dtdeviceinfod` (the last at an erase and boot). The first came
+  before any twinrun code ran in the simulator. macOS shows a crash dialog for these on the host.
+  Work stopped there for the user's call (item 38 waits on it).
+- Item 37 (`twinrun device ready --udid`): ready in 3 s on a booted device, 31 s from an erase
+  (boot wait included, the host's `en_IN` replaced); `simctl ui appearance dark` after it, then
+  `device check`: `inconclusive: appearance dark, expected light`, exit 2.
 
 ## 2. Backend routing (S11)
 
