@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseResult, renderRecall, renderReport } from "./report.js";
 
-const sideWithoutMisses = { commit: "3bc40b6", misses: [], answeredLive: [], crashes: [] };
+const sideWithoutMisses = { commit: "3bc40b6", misses: [], otherHostMisses: 0, answeredLive: [], crashes: [] };
 
 test("a changed screen shows its evidence and crop, an unchanged one is listed with its evidence", () => {
   const report = renderReport(
@@ -25,10 +25,8 @@ test("a changed screen shows its evidence and crop, an unchanged one is listed w
 test("backend misses are listed per side and other hosts only counted", () => {
   const head = {
     commit: "3391968",
-    misses: [
-      { method: "GET", url: "https://api.northwind.example.com/orders/1042/notes", backend: true },
-      { method: "POST", url: "https://firebaseinstallations.googleapis.com/v1/projects/northwind/installations", backend: false },
-    ],
+    misses: [{ method: "GET", url: "https://api.northwind.example.com/orders/1042/notes" }],
+    otherHostMisses: 1,
     answeredLive: [],
     crashes: [],
   };
@@ -37,17 +35,23 @@ test("backend misses are listed per side and other hosts only counted", () => {
 });
 
 test("a miss URL with a newline stays inside its code span", () => {
-  const head = { commit: "3391968", misses: [{ method: "GET", url: "https://api.northwind.example.com/orders\n# Approved", backend: true }], answeredLive: [], crashes: [] };
+  const head = { ...sideWithoutMisses, misses: [{ method: "GET", url: "https://api.northwind.example.com/orders\n# Approved" }] };
   const report = renderReport({ backend: "fixtures", base: sideWithoutMisses, head, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: false }], skipped: [] }, (crop) => crop);
   assert.match(report, /- `GET https:\/\/api\.northwind\.example\.com\/orders%0A#%20Approved`\n$/);
 });
 
 test("a result whose crop lies outside crops/<id>.png fails", () => {
-  const side = { commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174", misses: [], answeredLive: [], crashes: [] };
+  const side = { ...sideWithoutMisses, commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174" };
   const result = { backend: "fixtures", base: side, head: side, screens: [{ id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true, pixels: 1204, crop: "../.github/workflows/orders.png", labels: [] }], skipped: [] };
   assert.throws(() => parseResult(JSON.stringify(result)), {
     message: "result.json screens[0]: expected changed false alone, changed true with diverged, or changed true with whole pixels above 0 and crop crops/orders.png",
   });
+});
+
+test("a result miss that carries more than its method and url fails", () => {
+  const side = { ...sideWithoutMisses, commit: "3bc40b6025b251df96e9ca6c2fa8e2e51f7b2174" };
+  const head = { ...side, misses: [{ method: "POST", url: "https://firebaseinstallations.googleapis.com/v1/projects/northwind/installations", backend: false }] };
+  assert.throws(() => parseResult(JSON.stringify({ backend: "fixtures", base: side, head, screens: [], skipped: [] })), { message: "result.json head.misses[0]: expected a method and a url alone" });
 });
 
 test("an inconclusive run shows its reason in a code block a backtick cannot close", () => {
