@@ -83,7 +83,26 @@ build 27B52, macOS 27.2.1 on an M-series Mac), 2026-12-05. Spike files in `spike
   ([iOS support](https://docs.maestro.dev/get-started/supported-platform/ios)); simulator offline
   behaviour cannot be tested reliably ([known issues](https://docs.maestro.dev/troubleshooting/known-issues)).
 
-## 4. CI cost (D19)
+## 4. Building base and head (S13, CI half)
+
+Probe kaulith/twinrun#16 (`spikes/s13/ios-build-probe.yml`, run 47553085067, 2026-12-05) on
+`macos-26`: macOS 26.7.2, 3 cores, 7 GB. The dogfood iPhone app at `478c111` (base) and `1aacc98`
+(head), each in a detached worktree: `xcodegen generate`, then `xcodebuild build -sdk
+iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO` into its
+own derived data path.
+- Base 405 s cold: the Gradle prebuild (`:shared:embedAndSignAppleFrameworkForXcode`) took 6 m 8 s,
+  most of it the Gradle distribution and Kotlin/Native's LLVM download. Head 76 s (Gradle 46 s)
+  with those warm. A `~/.konan` and Gradle cache (as D52) is what brings base near head.
+- The `.app` packs with `ditto -c -k --keepParent` to about 8 MB a side (base 7,984,646 bytes, head
+  8,004,080), small enough for Workflow A's artifact.
+- No signing needed for the simulator; nothing secret in the build.
+- A new simulator on the runner took 123 s to boot; `simctl install` plus `launch` of head returned
+  a PID about 2 minutes later, and `simctl io screenshot` worked. Whole job about 14 minutes, inside
+  D12's 20 only with caches.
+- Local half (base and head built here, timed) not run: waits on the user's yes for xcodegen and
+  the Gradle prebuild.
+
+## 5. CI cost (D19)
 
 - Standard GitHub-hosted runners, macOS included, are free in public repositories; larger
   runners are billed even there; at most five concurrent macOS jobs on Free
