@@ -533,3 +533,15 @@ views use most strings; without the carry a string edit fell to the smoke set. C
 named for what a screen shows, as the sample app's `orders`; the suffix only made them differ.
 Reverse if: an XML carry reaches enough screens to fill the cap on ordinary string edits; then
 stop the carry at one round.
+
+**D50. Fixtures are made by `twinrun record`: the D34 record pass on a built commit, written as a HAR
+by mitmproxy's `hardump`, with every non-URL `MAESTRO_` value replaced by `***`; `twinrun init`
+gives the debug build user CA trust by a same-name resource in `src/debug`.** Item 32 (2026-12-05,
+`docs/research/notes/backend_fixtures.md` section 14). The HAR stays the committed format (D4) and
+the replay addon reads it as is. Header scrubbing alone left the test account's API key in a
+response body; the account's own values are the ones known to be secret, so they are replaced
+wherever they appear. A debug resource overrides the main one without touching `src/main` or the
+release build. `init` does not record: recording needs a device and a test account, `record` takes
+them. Refines D5, D14 and D34.
+Reverse if: apps return credentials the test account never typed (issued tokens in bodies), then
+a field-name scrubber; or an app's debug build cannot take a debug resource set.

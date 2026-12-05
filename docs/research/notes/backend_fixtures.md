@@ -422,3 +422,31 @@ ticket_detail by deep link, leaderboard.
 - Item 19's CI probe kaulith/twinrun#10 (sample app title 24 to 28 sp): drive run 47377558049 green,
   comment "Spec: answers generated from the committed OpenAPI document by Prism", orders crop,
   0 backend misses. Closed, branch deleted.
+
+## 14. Item 32: `twinrun init` and `twinrun record` (2026-12-05)
+
+- Debug trust: a resource in `src/debug/res/xml/` with the main one's name replaces it in the debug
+  build only, which is how the dogfood app already trusts user certificates
+  (`android/src/debug/res/xml/network_security_config.xml`). `init --module <dir>` copies the
+  config the main manifest names and adds `debug-overrides` with system and user anchors; with no
+  config it writes one plus a debug manifest pointing to it. A file already trusting, or equal to
+  what it would write, is left alone; any other existing file is refused with the text to merge.
+  On the dogfood it wrote nothing; on a fresh manifest it wrote both files, and a rerun nothing.
+- mitmproxy 12.2.3 writes a HAR from a flows file (`mitmdump -nr <flows> --set hardump=<har>`);
+  S1's `dashboard.har` went HAR to flows to HAR with 41 of 41 entries, and the replay addon reads
+  either format.
+- `record --commit` on dogfood develop `bcbe095` against helpdesk-mb with the Keychain key: 33
+  backend GETs kept, 0 backend requests refused, 108 other-host requests refused, 158 s with the
+  build. Every URL on the one declared host, GET and 200 only, no authorization or cookie header.
+- The test account's API key was in a response body (`api_key` on `User/<email>`), twice. Header
+  scrubbing (D34) misses that, so `record` replaces every `MAESTRO_` value in the HAR, except values
+  that are URLs (`MAESTRO_SITE_URL` would otherwise star out every request URL). After it: key and
+  secret 0 times in the file.
+- The recording replayed through `twinrun run --base HEAD~2 --head HEAD --all` with no key in the
+  environment: fixtures mode, tickets, ticket 0050 and ranking populated from helpdesk-mb data, 0
+  backend misses on either side, exit 0 in 307 s.
+- Found on the way: after a cold boot the AVD's Wi-Fi was on but not connected (no address, no
+  route), `device ready` passed, and the app showed "No internet connection" with no request
+  reaching the proxy. Readiness now enables Wi-Fi and waits up to 60 s for any route, inconclusive
+  otherwise (checked: Wi-Fi disabled gave `timed out waiting for a network route on the device`
+  in 60 s; a boot with Wi-Fi disabled readied in 4 s once it was enabled).
