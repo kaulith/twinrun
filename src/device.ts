@@ -41,6 +41,7 @@ const pinned: Partial<Fingerprint> = {
 
 const pinCommands = [
   "cmd connectivity airplane-mode disable",
+  "svc wifi enable",
   "wm size reset",
   "wm density reset",
   "settings put system font_scale 1.0",
@@ -86,6 +87,7 @@ export class Device {
     if (refused) throw new Inconclusive("adbd cannot run as root; D14 needs a google_apis image");
     await until("boot completed", async () => (await this.shell("getprop sys.boot_completed")) === "1");
     await until("package manager", async () => (await this.shell("pm path android")).startsWith("package:"));
+    await until("a network route on the device, which the mock is reached through", async () => (await this.shell("ip route")) !== "", 60);
     await until("system error dialogs to clear", async () => {
       const dialog = /Application (?:Not Responding|Error): ([\w.]+)/.exec(await this.shell("dumpsys window windows"));
       if (!dialog) return true;
