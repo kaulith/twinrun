@@ -22,6 +22,7 @@ public class OrdersActivity extends Activity {
         title.setText("Orders");
         title.setTextSize(24);
         list.addView(title);
+        list.addView(getLayoutInflater().inflate(R.layout.orders_footer, list, false));
         setContentView(list);
         new Thread(() -> {
             String rows;
