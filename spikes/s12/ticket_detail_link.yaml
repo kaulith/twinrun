@@ -1,0 +1,4 @@
+appId: io.github.kaulith.helpdeskanalytics
+---
+- assertVisible: "Ticket ID"
+- takeScreenshot: ticket_detail

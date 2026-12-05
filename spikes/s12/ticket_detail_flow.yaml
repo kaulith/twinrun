@@ -1,0 +1,7 @@
+appId: io.github.kaulith.helpdeskanalytics
+---
+- tapOn:
+    text: "\\d+"
+    index: 0
+- assertVisible: "Ticket ID"
+- takeScreenshot: ticket_detail_from_list
