@@ -1,0 +1,25 @@
+name: twinrun weekly recall
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      since: 7 days ago
+    permissions:
+      contents: read
+  drive:
+    needs: build
+    uses: ./.github/workflows/drive.yml
+    with:
+      recall: true
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write

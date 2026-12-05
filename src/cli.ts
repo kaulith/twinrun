@@ -17,9 +17,9 @@ import { GitHub } from "./github.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock } from "./mock.js";
 import { buildRegistry, readSources } from "./registry.js";
-import { parseResult, renderReport } from "./report.js";
+import { parseResult, renderRecall, renderReport } from "./report.js";
 import { drive } from "./run.js";
-import { classify, selectScreens } from "./selection.js";
+import { classify, measureRecall, parseSelection, selectScreens } from "./selection.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
@@ -31,6 +31,7 @@ const usage = `usage: twinrun --version
        twinrun compare --base <png> --head <png> --out <png>
        twinrun registry   (from the app repo root)
        twinrun select --base <commit> --head <commit> [--all]   (from the app repo root, head built)
+       twinrun recall --builds <dir> --out <dir>   (after build --all and drive)
        twinrun classify --base <commit> --head <commit>   (from the app repo root)
        twinrun build --base <commit> --head <commit> --out <dir> [--local-file <path>...] [--all]   (from the app repo root)
        twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
@@ -78,6 +79,10 @@ try {
     await builder.apks(commits, dir, async (worktree) => {
       const selection = await selectScreens(worktree, files, config, new Analyzer(java), (path) => builder.diff(commits, path), all, adjudicator(config));
       writeFileSync(join(dir, "selection.json"), JSON.stringify(selection, null, 2));
+      if (all) {
+        const prSelection = await selectScreens(worktree, files, config, new Analyzer(java), (path) => builder.diff(commits, path), false, adjudicator(config));
+        writeFileSync(join(dir, "pr-selection.json"), JSON.stringify(prSelection, null, 2));
+      }
       const classes = config.build.classes?.map((directory) => join(worktree, directory));
       writeFileSync(join(dir, "models.json"), classes ? await new Analyzer(java).models(classes) : "[]");
     });
@@ -121,6 +126,17 @@ try {
     const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
     const files = classify(await builder.changedFiles(commits), config.ignore);
     console.log(JSON.stringify(await selectScreens(process.cwd(), files, config, new Analyzer(java), (path) => builder.diff(commits, path), all, adjudicator(config)), null, 2));
+  } else if (command === "recall" && builds && out) {
+    const config = readConfig();
+    const result = parseResult(readFileSync(join(out, "result.json"), "utf8"));
+    if (!("screens" in result)) {
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, renderReport(result, (crop) => crop));
+      throw new Inconclusive(`result.json: ${"inconclusive" in result ? result.inconclusive : "no screen affected"}, so recall is not measured`);
+    }
+    const picked = parseSelection(readFileSync(join(builds, "pr-selection.json"), "utf8"), config);
+    const recall = measureRecall(result.screens.filter((screen) => screen.changed).map((screen) => screen.id), picked, config.smoke);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, renderRecall(result, picked, recall));
+    console.log(JSON.stringify(recall, null, 2));
   } else if (command === "classify" && base && head) {
     const config = readConfig();
     const commits = { base: commit("--base", base), head: commit("--head", head) };

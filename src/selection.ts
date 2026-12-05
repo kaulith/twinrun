@@ -209,3 +209,16 @@ export function parseSelection(source: string, config: Config): Selection {
   if (selected.length === 0) fail("expected at least one screen");
   return { screens: selected.map(({ id, text }) => ({ id, evidence: text })), skipped: entries(skipped, "reason").map(({ id, text }) => ({ id, reason: text })) };
 }
+
+export interface Recall {
+  changed: string[];
+  missed: string[];
+  recall: number | undefined;
+  smokeRecall: number | undefined;
+}
+
+export function measureRecall(changed: string[], picked: Selection, smoke: string[]): Recall {
+  const share = (ids: string[]) => (changed.length === 0 ? undefined : changed.filter((id) => ids.includes(id)).length / changed.length);
+  const pickedIds = picked.screens.map((screen) => screen.id);
+  return { changed, missed: changed.filter((id) => !pickedIds.includes(id)), recall: share(pickedIds), smokeRecall: share(smoke) };
+}

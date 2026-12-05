@@ -2,6 +2,11 @@ name: twinrun drive
 
 on:
   workflow_call:
+    inputs:
+      recall:
+        description: "Weekly recall: the build came from this run with every screen driven; write recall to the job summary instead of commenting"
+        type: boolean
+        default: false
     secrets:
       TWINRUN_SIGN_IN:
         description: "Test account for live mode, one MAESTRO_<NAME>=<value> per line"
@@ -36,7 +41,7 @@ jobs:
         with:
           name: twinrun-build
           path: ${{ runner.temp }}/builds
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event.workflow_run.id || github.run_id }}
           github-token: ${{ github.token }}
       - id: plan
         run: |
@@ -93,6 +98,11 @@ jobs:
           script: node ../twinrun/dist/cli.js drive --serial emulator-5554 --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" $LIVE || [ $? -eq 2 ]
         env:
           LIVE: ${{ github.event.workflow_run.head_repository.full_name == github.repository && secrets.TWINRUN_SIGN_IN != '' && '--live' || '' }}
+      - if: inputs.recall && steps.plan.outputs.drive
+        run: node ../twinrun/dist/cli.js recall --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || [ $? -eq 2 ]
+        working-directory: app
+      - if: inputs.recall && !steps.plan.outputs.drive
+        run: echo "No app file changed this week, so recall is not measured." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: twinrun-drive
@@ -102,6 +112,7 @@ jobs:
 
   publish:
     needs: drive
+    if: ${{ !inputs.recall }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

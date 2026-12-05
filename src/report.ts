@@ -1,3 +1,4 @@
+import type { Recall, Selection } from "./selection.js";
 import type { Crash } from "./device.js";
 import type { Label } from "./hierarchy.js";
 import type { Miss } from "./mock.js";
@@ -88,7 +89,7 @@ function request({ method, url }: Miss): string {
 }
 
 function code(text: string): string {
-  return `\`${text.replace(/[`\n\r\t]/g, encodeURIComponent)}\``;
+  return `\`${text.replace(/[`|\n\r\t]/g, encodeURIComponent)}\``;
 }
 
 export function parseResult(source: string): RunResult {
@@ -184,4 +185,19 @@ function list(value: unknown, at: string): unknown[] {
 
 function fail(at: string, problem: string): never {
   throw new Error(`result.json${at ? ` ${at}` : ""}: ${problem}`);
+}
+
+export function renderRecall(result: ComparedRun, picked: Selection, recall: Recall): string {
+  const percent = (share: number | undefined) => (share === undefined ? "n/a" : `${Math.round(share * 100)}%`);
+  const lines = ["# twinrun weekly recall", "", `Base \`${result.base.commit}\`, head \`${result.head.commit}\`: every configured screen driven on both.`, ""];
+  if (recall.changed.length === 0) {
+    lines.push("No screen changed, so recall is not measured this week.");
+    return `${lines.join("\n")}\n`;
+  }
+  lines.push(`Selection recall: ${percent(recall.recall)}. Smoke set recall: ${percent(recall.smokeRecall)}.`, "", "| Screen | Selection would have picked it |", "| --- | --- |");
+  for (const id of recall.changed) {
+    const evidence = picked.screens.find((screen) => screen.id === id)?.evidence;
+    lines.push(`| ${id} | ${evidence ? code(evidence) : "**missed**"} |`);
+  }
+  return `${lines.join("\n")}\n`;
 }
