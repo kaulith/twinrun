@@ -72,6 +72,14 @@ jobs:
           ~/ollama/bin/ollama pull "$MODEL" > /dev/null
         env:
           MODEL: ${{ steps.ai.outputs.model }}
+      - if: hashFiles('app/**/gradle-wrapper.properties') != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/**/*.gradle*', 'app/**/gradle-wrapper.properties', 'app/**/libs.versions.toml') }}
+          restore-keys: gradle-${{ runner.os }}-
       - if: github.event_name == 'pull_request'
         run: node ../twinrun/dist/cli.js build --base "$(git merge-base "$BASE" "$HEAD")" --head "$HEAD" --out "$RUNNER_TEMP/twinrun" $([ "$ALL" = true ] && echo --all)
         working-directory: app
