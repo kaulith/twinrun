@@ -592,3 +592,14 @@ which only exists at selection time.
 Reverse if: states crowd the cap on ordinary changes; then a state is picked only when the changed
 file is the one that draws it.
 
+**D55. iOS readiness pins, then reads back with `simctl`: status bar (an ISO instant computed from
+the host's offset so it shows 12:00, Wi-Fi full, no cellular, battery charged at 100), appearance
+light, content size large, increase contrast off, language `en-US` and locale `en_US` (a new
+simulator takes the host's), reduce motion off. The fingerprint adds runtime and its build, device
+type, Xcode build, screen pixels and the host time zone. Readiness runs after every boot, since a
+reboot drops the status bar override.** S10 (2026-12-05, `docs/research/notes/ios.md` section 1):
+every value read back, a dark appearance set after readiness was caught; first boot 42 s, warm
+boot 6 s. Maestro cannot see the iOS status bar, so the clock is checked by `status_bar list`, not
+D23's flow assertion. iOS counterpart of D7 and D22.
+Reverse if: `simctl` loses a setter or getter used here, or Maestro's iOS hierarchy comes to
+include the status bar, then the clock is asserted in the flow as on Android.
