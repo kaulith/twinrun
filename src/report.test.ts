@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseResult, renderRecall, renderReport } from "./report.js";
+import { fitComment, parseResult, renderRecall, renderReport } from "./report.js";
 
 const sideWithoutMisses = { commit: "3bc40b6", misses: [], otherHostMisses: 0, answeredLive: [], crashes: [] };
 
@@ -46,6 +46,14 @@ test("a result whose crop lies outside crops/<id>.png fails", () => {
   assert.throws(() => parseResult(JSON.stringify(result)), {
     message: "result.json screens[0]: expected changed false alone, changed true with diverged, or changed true with whole pixels above 0 and crop crops/orders.png",
   });
+});
+
+test("a report over GitHub's comment limit is cut outside any code block and says so", () => {
+  const screens = Array.from({ length: 20 }, (_, i) => ({ id: `orders_${i}`, evidence: "OrdersScreen.kt, hop 0", changed: true as const, diverged: "x".repeat(4000) }));
+  const report = fitComment(renderReport({ backend: "none", base: sideWithoutMisses, head: sideWithoutMisses, screens, skipped: [] }, (crop) => crop));
+  assert.ok(report.length <= 65_000);
+  assert.equal(report.match(/^```$/gm)?.length, 30);
+  assert.match(report, /\n\nCut to fit GitHub's comment limit; report\.md in the twinrun-drive artifact holds the whole report\.\n$/);
 });
 
 test("a result miss that carries more than its method and url fails", () => {
