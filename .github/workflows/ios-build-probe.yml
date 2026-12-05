@@ -1,0 +1,64 @@
+name: ios build probe
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          sw_vers
+          sysctl -n hw.ncpu hw.memsize
+
+      - name: Clone the dogfood app
+        run: git clone --filter=blob:none https://github.com/bwhtech/helpdesk_mobile.git app
+
+      - name: Build base then head for the simulator, unsigned
+        run: |
+          brew install xcodegen
+          cd app
+          for side in base head; do
+            ref=$([ $side = base ] && echo 478c111 || echo 1aacc98)
+            git worktree add --detach "../$side" "$ref"
+            cp ../$side/android/google-services.json.sample ../$side/android/google-services.json
+            start=$(date +%s)
+            (cd ../$side && xcodegen generate --spec ios/project.yml --quiet \
+              && xcodebuild build -project ios/HelpdeskMobile.xcodeproj -scheme HelpdeskMobile \
+                -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+                -derivedDataPath "$RUNNER_TEMP/$side-dd" CODE_SIGNING_ALLOWED=NO -quiet)
+            echo "$side build $(( $(date +%s) - start ))s"
+            app=$(find "$RUNNER_TEMP/$side-dd/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app')
+            ditto -c -k --keepParent "$app" "$RUNNER_TEMP/$side.zip"
+            ls -l "$RUNNER_TEMP/$side.zip"
+          done
+
+      - name: Install and launch head on a simulator
+        run: |
+          udid=$(xcrun simctl create twinrun-probe com.apple.CoreSimulator.SimDeviceType.iPhone-17 \
+            "$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["platform"]=="iOS"][-1])')")
+          start=$(date +%s)
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          echo "boot $(( $(date +%s) - start ))s"
+          mkdir "$RUNNER_TEMP/head-app" && ditto -x -k "$RUNNER_TEMP/head.zip" "$RUNNER_TEMP/head-app"
+          xcrun simctl install "$udid" "$RUNNER_TEMP"/head-app/*.app
+          xcrun simctl launch "$udid" io.github.kaulith.helpdeskanalytics
+          sleep 8
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/head-launch.png"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ios-build-probe
+          path: ${{ runner.temp }}/head-launch.png
+          retention-days: 1
