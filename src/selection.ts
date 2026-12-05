@@ -126,7 +126,9 @@ export interface SelectionInput {
 
 function graphOrder(reached: ReachedScreen[], config: Config): ReachedScreen[] {
   const order = config.screens.map((screen) => screen.id);
-  return reached.filter((screen) => order.includes(screen.id)).sort((a, b) => a.hop - b.hop || order.indexOf(a.id) - order.indexOf(b.id));
+  return reached
+    .flatMap((screen) => config.screens.filter(({ id, stateOf }) => (stateOf ?? id) === screen.id).map(({ id }) => ({ ...screen, id })))
+    .sort((a, b) => a.hop - b.hop || order.indexOf(a.id) - order.indexOf(b.id));
 }
 
 export function pickScreens({ files, reached, ranking, config, all }: SelectionInput): Selection {
@@ -148,7 +150,7 @@ export function pickScreens({ files, reached, ranking, config, all }: SelectionI
     screens: candidates.slice(0, cap),
     skipped: [
       ...candidates.slice(cap).map(({ id, evidence }) => ({ id, reason: `over the cap of ${cap}: ${evidence}` })),
-      ...reached.filter((screen) => !order.includes(screen.id)).map(({ id }) => ({ id, reason: "reached, but not a screen in .github/twinrun.yml" })),
+      ...reached.filter((screen) => !config.screens.some(({ id, stateOf }) => (stateOf ?? id) === screen.id)).map(({ id }) => ({ id, reason: "reached, but not a screen in .github/twinrun.yml" })),
     ],
   };
 }

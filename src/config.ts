@@ -6,9 +6,9 @@ export interface Identity {
   selected?: boolean;
 }
 
-export type ReachableScreen = { id: string; identity: Identity } & ({ deepLink: string } | { flow: string });
+export type ReachableScreen = { id: string; identity: Identity; stateOf?: string } & ({ deepLink: string } | { flow: string });
 
-export type Screen = ReachableScreen | { id: string; identity: Identity; goal: string };
+export type Screen = ReachableScreen | { id: string; identity: Identity; stateOf?: string; goal: string };
 
 export interface Config {
   app: { id: string };
@@ -80,7 +80,7 @@ export function parseConfig(source: string): Config {
 }
 
 function screen(value: unknown, at: string): Screen {
-  const fields = mapping(value, at, ["id", "deepLink", "flow", "goal", "identity"]);
+  const fields = mapping(value, at, ["id", "stateOf", "deepLink", "flow", "goal", "identity"]);
   if ([fields.deepLink, fields.flow, fields.goal].filter((way) => way !== undefined).length !== 1) fail(at, "needs exactly one of deepLink, flow and goal");
   const identity = mapping(fields.identity, `${at}.identity`, ["text", "id", "selected"]);
   if ((identity.text === undefined) === (identity.id === undefined)) fail(`${at}.identity`, "needs exactly one of text and id");
@@ -88,6 +88,7 @@ function screen(value: unknown, at: string): Screen {
   if (!/^[\w-]+$/.test(id)) fail(`${at}.id`, "must hold only letters, digits, _ and -, since it names files");
   return {
     id,
+    ...(fields.stateOf === undefined ? {} : { stateOf: nonEmpty(fields.stateOf, `${at}.stateOf`) }),
     ...(fields.deepLink !== undefined
       ? { deepLink: nonEmpty(fields.deepLink, `${at}.deepLink`) }
       : fields.flow !== undefined
