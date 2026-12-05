@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="orders_footer">Prices include tax</string>
+    <string name="orders_footer">Prices include sales tax</string>
 </resources>
