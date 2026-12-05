@@ -38,7 +38,7 @@ const sourceSets = /(^|\/)src\/main\/|(^|\/)src\/(commonMain|androidMain)\//;
 
 export async function readSources(root: string): Promise<Map<string, string>> {
   const paths = (await readdir(root, { recursive: true })).filter(
-    (path) => sourceSets.test(path) && !/(^|\/)build\//.test(path) && /\.(kt|java|xml)$/.test(path) && (!path.endsWith(".xml") || /res\/navigation\/|AndroidManifest\.xml$/.test(path)),
+    (path) => sourceSets.test(path) && !/(^|\/)build\//.test(path) && /\.(kt|java|xml)$/.test(path) && (!path.endsWith(".xml") || /\/res\/(?!values)|AndroidManifest\.xml$/.test(path)),
   );
   return new Map(await Promise.all(paths.map(async (path) => [path, await readFile(join(root, path), "utf8")] as const)));
 }
@@ -94,7 +94,7 @@ export function buildRegistry(files: Map<string, string>): Registry {
       if (!path.endsWith("AndroidManifest.xml")) continue;
       for (const [, name] of text.matchAll(/<activity\b[^>]*?android:name="([\w.$]+)"/g)) {
         const entry = [...classes.keys()].find((fqn) => `.${fqn}`.endsWith(name.startsWith(".") ? name : `.${name}`));
-        if (entry) screens.push({ id: snakeCase(entry.split(".").at(-1)!), route: entry, deepLinks: [], entry, file: classes.get(entry)!.path });
+        if (entry) screens.push({ id: snakeCase(entry.split(".").at(-1)!.replace(/Activity$/, "")), route: entry, deepLinks: [], entry, file: classes.get(entry)!.path });
         else unresolved.push(`${path}: activity ${name}`);
       }
     }

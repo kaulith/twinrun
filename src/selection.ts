@@ -13,7 +13,7 @@ export interface ChangedFile {
   kind: FileKind;
 }
 
-const ignoredByDefault = ["**/*.md", "LICENSE", "docs/**", ".github/workflows/**", "**/src/test/**", "**/src/*Test/**"];
+const ignoredByDefault = ["**/*.md", "LICENSE", "docs/**", ".github/workflows/**", ".github/twinrun.yml", ".github/twinrun/**", "**/src/test/**", "**/src/*Test/**"];
 
 const globalPaths = [
   "**/*.gradle",
@@ -165,12 +165,18 @@ export async function selectScreens(
   const changed = files.filter((file) => (file.kind === "code" || file.kind === "resource") && existsSync(join(root, file.path)));
   if (all || !config.build.classes || changed.length === 0) return pickScreens({ files, reached: config.build.classes ? [] : undefined, config, all });
   const sources = await readSources(root);
-  const keys: string[] = [];
+  const keys = new Set<string>();
   for (const file of changed.filter((file) => file.kind === "resource")) {
-    if (/\/values[^/]*\/[^/]+\.xml$/.test(file.path)) keys.push(...[...(await diff(file.path)).matchAll(/^[+-].*\bname="(\w+)"/gm)].map((match) => match[1]));
-    else keys.push(basename(file.path).split(".")[0]);
+    if (/\/values[^/]*\/[^/]+\.xml$/.test(file.path)) for (const match of (await diff(file.path)).matchAll(/^[+-].*\bname="(\w+)"/gm)) keys.add(match[1]);
+    else keys.add(basename(file.path).split(".")[0]);
   }
-  const resourceUsers = keys.length === 0 ? [] : [...sources].filter(([path, text]) => /\.(kt|java)$/.test(path) && new RegExp(`\\bR\\.\\w+\\.(${keys.join("|")})\\b`).test(text));
+  const resourceFiles = [...sources].filter(([path]) => /\/res\/(?!values|navigation\/)[^/]+\/[^/]+\.xml$/.test(path));
+  for (let size = 0; keys.size > size; ) {
+    size = keys.size;
+    const reference = new RegExp(`@(?!\\+?id/)\\w+/(${[...keys].join("|")})\\b`);
+    for (const [path, text] of resourceFiles) if (reference.test(text)) keys.add(basename(path).split(".")[0]);
+  }
+  const resourceUsers = keys.size === 0 ? [] : [...sources].filter(([path, text]) => /\.(kt|java)$/.test(path) && new RegExp(`\\bR\\.\\w+\\.(${[...keys].join("|")})\\b`).test(text));
   const starts = [
     ...(await Promise.all(changed.filter((file) => file.kind === "code").map(async (file) => fileKey(file.path, await readFile(join(root, file.path), "utf8"))))),
     ...resourceUsers.map(([path, text]) => fileKey(path, text)),
