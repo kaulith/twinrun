@@ -449,7 +449,9 @@ Measured on the dogfood app (`bwhtech/helpdesk_mobile`) with the S3 inputs.
   0 in 91s (two `assembleDebug` runs); the Gradle-only #115 gave the smoke set. With no `smoke`
   list the default is the first eight configured screens, close to everything on this app; an app
   wants `smoke` set to one screen per top-level destination.
-- **Open.** Resource keys referenced only from XML (`@string/x` in a layout or theme) reach no
-  Kotlin file, so they fall to the smoke set; translation-only changes need a locale switch
-  (section 3); a config screen id must equal its registry id, which for an activity app is the
-  snake-cased class name.
+- **Gaps closed (D49, 2026-12-05).** A resource key referenced only from XML carries through
+  the layouts and menus that reference it to the Kotlin or Java file using them; a theme or style
+  stays global. twinrun's own config and flows are ignored. An activity's id drops `Activity`,
+  so the sample app's registry gives `orders`, its config id.
+- **Open.** Translation-only changes need a locale switch (section 3); a config screen id must
+  still equal its registry id for any other naming.

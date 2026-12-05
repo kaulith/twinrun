@@ -521,3 +521,15 @@ miss. On this repo's sample app (no `build.classes`): run 47493156123, `orders` 
 100% (selection is every screen there). Measures D10's reverse condition.
 Reverse if: misses cannot be traced to a change often enough to act on; then drive each merged
 pull request's merge commit against its parent instead of the week as one diff.
+
+**D49. Selection closes three gaps from item 25: `.github/twinrun.yml` and `.github/twinrun/**`
+are ignored, a resource key carries through every non-values resource XML that references it
+(`@string/order_total` in `layout/order_detail.xml` adds the key `order_detail`, repeated until
+no new key) before the `R.<type>.<key>` match, and an activity's registry id drops a trailing
+`Activity` (`OrdersActivity` is `orders`).** 2026-12-05. Workflow B and the weekly run read
+config, flows and HAR from the default branch (D30), so a pull request's twinrun files never
+change its own drive and need not force the smoke set. Layout and menu XML are where Android
+views use most strings; without the carry a string edit fell to the smoke set. Config ids are
+named for what a screen shows, as the sample app's `orders`; the suffix only made them differ.
+Reverse if: an XML carry reaches enough screens to fill the cap on ordinary string edits; then
+stop the carry at one round.
