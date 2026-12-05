@@ -3,6 +3,7 @@ app:
 build:
   command: cd test/app && ./gradlew :app:assembleDebug
   apk: test/app/app/build/outputs/apk/debug/app-debug.apk
+  classes: [test/app/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes]
 backend:
   hosts:
     - api.northwind.example.com
