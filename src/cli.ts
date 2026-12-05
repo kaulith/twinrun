@@ -18,7 +18,7 @@ import { GitHub } from "./github.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock } from "./mock.js";
 import { buildRegistry, readSources } from "./registry.js";
-import { parseResult, renderRecall, renderReport } from "./report.js";
+import { fitComment, parseResult, renderRecall, renderReport } from "./report.js";
 import { drive } from "./run.js";
 import { debugTrustFiles } from "./init.js";
 import { record } from "./record.js";
@@ -213,7 +213,7 @@ try {
     const pr = await github.pullRequestAt(branch, head);
     const crops = "screens" in result ? result.screens.flatMap((screen) => ("crop" in screen ? [screen.crop] : [])) : [];
     const urls = await github.uploadCrops(Object.fromEntries(crops.map((crop) => [crop, readFileSync(join(out, crop))])));
-    const body = renderReport(result, (crop) => urls[crop]);
+    const body = fitComment(renderReport(result, (crop) => urls[crop]));
     console.log(JSON.stringify({ comment: (await github.upsertComment(pr, body, "unaffected" in result)) ?? null }, null, 2));
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
   } else {

@@ -46,6 +46,8 @@ export interface UnaffectedRun {
 export type RunResult = ComparedRun | InconclusiveRun | UnaffectedRun;
 
 export const reasonLimit = 4096;
+// GitHub rejects a comment over 65,536 characters; the rest is room for the sticky marker.
+const commentLimit = 65_000;
 
 export function renderReport(result: RunResult, imageUrl: (crop: string) => string): string {
   const lines = ["# twinrun", "", `Base \`${result.base.commit}\`, head \`${result.head.commit}\`.`];
@@ -83,6 +85,19 @@ export function renderReport(result: RunResult, imageUrl: (crop: string) => stri
     if (side.answeredLive.length > 0) lines.push("", `Answered live on ${name}, missing from the recording:`, "", ...side.answeredLive.map((miss) => request(miss).trimStart()));
   }
   return `${lines.join("\n")}\n`;
+}
+
+export function fitComment(report: string): string {
+  if (report.length <= commentLimit) return report;
+  const note = "\n\nCut to fit GitHub's comment limit; report.md in the twinrun-drive artifact holds the whole report.\n";
+  const lines = report.split("\n");
+  let end = 0;
+  for (let i = 0, length = 0, fenced = false; length + note.length <= commentLimit; i++) {
+    if (!fenced) end = i;
+    length += lines[i].length + 1;
+    if (lines[i] === "```") fenced = !fenced;
+  }
+  return `${lines.slice(0, end).join("\n")}${note}`;
 }
 
 type Request = Pick<Miss, "method" | "url">;
