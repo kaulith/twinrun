@@ -384,3 +384,40 @@ freezes it, and replays it on head.
 
 ### Gaps
 - No hosted model was tried (D19); the product's loop was proven with a scripted model.
+
+## 12. D44's recall check on the dogfood app (2026-12-05)
+
+The dogfood app turned `ai:` on (bwhtech/helpdesk_mobile#127, pin `ddceaab`, Workflow A on `push`
+to develop; push run 47552856030 cached `granite4:micro`, 2.06GB, and the CPU build). Its config
+has three screens and a cap of 8, so every graph hit fits under the cap and the ranking can never
+change what is picked: its weekly recall is the same with the model on or off. The check therefore
+ran on probe branches holding one merged pull request each (base its parent, head its tree, plus
+probe-only `.github` files the classifier ignores) with `caps.screens: 1`, dispatched through the
+weekly caller (D48). Graph order is fixed by hop then config order, and the ranked evidence keeps
+the hop, so one run scores both orders against the same drive.
+
+### Cited Findings
+- Windows: the five merges from #111 onward with code changes and no global file (#117, #123,
+  #125, #119, #124). Runs 47553017641, 47553020762, 47553023841, 47553027432, 47553030536, all
+  green; build job about 10 minutes with the weights restored from develop's cache.
+- #117 (`NetworkMonitor.kt`, three hits at hop 1): leaderboard changed, 38,806 pixels, the top
+  agent `Diana Rossi` on base only (the PR fixes agent mix-ups; item 28's week, which holds #117,
+  showed the same count). Granite ranked tickets, leaderboard, ticket_detail; graph order is
+  tickets, ticket_detail, leaderboard. At the cap of 1 both pick tickets: recall 0 either way.
+- #123 (two hits), #125 and #124 (three hits each): no screen changed on the drive, so recall has
+  no denominator. Granite put tickets first every time, the graph's first too; the other two always
+  came back leaderboard before ticket_detail.
+- #119 (`ReportBuilderViewModel.kt`) reached no configured screen: smoke set, no model call.
+
+### Inferences
+- Granite's ranking is not below the graph's order on any window: one tie on the only window with a
+  changed screen, no difference at the cap elsewhere. D44's reverse condition is not met.
+- With the cap at 2 the same rankings would have caught #117's leaderboard where graph order would
+  not; one window, so a hint, not a result.
+- Granite's first pick matched the graph's first pick in all four ranked windows; on three screens
+  the model mostly reorders the tail.
+
+### Gaps
+- One window with a changed screen. The dogfood app's weekly recall cannot grow this sample while
+  its configured screens fit under the cap; a meaningful measure needs an app with more configured
+  screens than the cap, or more probe windows as pull requests land.
