@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Registry } from "./registry.js";
 import { parseConfig } from "./config.js";
-import { classify, pickScreens, reachedScreens } from "./selection.js";
+import { classify, measureRecall, pickScreens, reachedScreens } from "./selection.js";
 
 const kinds = (paths: string[], ignore: string[] = []) => classify(paths, ignore).map((file) => file.kind);
 
@@ -113,4 +113,9 @@ test("a reached screen missing from the config is skipped with that reason", () 
 
 test("the all label selects every configured screen past the cap", () => {
   assert.deepEqual(pickScreens({ files: code, reached: [], config, all: true }).screens.map((screen) => screen.id), ["orders", "order_detail", "invoices"]);
+});
+
+test("recall is the share of changed screens selection picked, beside the smoke set's", () => {
+  const picked = { screens: [{ id: "order_detail", evidence: "OrderRow.kt, hop 0" }], skipped: [] };
+  assert.deepEqual(measureRecall(["order_detail", "invoices"], picked, ["orders", "invoices"]), { changed: ["order_detail", "invoices"], missed: ["invoices"], recall: 0.5, smokeRecall: 0.5 });
 });

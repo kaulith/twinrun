@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseResult, renderReport } from "./report.js";
+import { parseResult, renderRecall, renderReport } from "./report.js";
 
 const sideWithoutMisses = { commit: "3bc40b6", misses: [], answeredLive: [], crashes: [] };
 
@@ -88,4 +88,11 @@ test("a changed screen names the texts in its changed box and the side that show
   const screen = { id: "orders", evidence: "OrdersScreen.kt, hop 0", changed: true as const, pixels: 1204, crop: "crops/orders.png", labels: [{ text: "Alfreds Futterkiste", side: "both" as const }, { text: "Shipped", side: "head" as const }] };
   const report = renderReport({ backend: "none", base: sideWithoutMisses, head: sideWithoutMisses, screens: [screen], skipped: [] }, (crop) => crop);
   assert.match(report, /\n\nIn the changed box: `Alfreds Futterkiste`, `Shipped` \(head only\)\.\n/);
+});
+
+test("weekly recall lists each changed screen with its evidence or as missed", () => {
+  const result = { backend: "fixtures" as const, base: sideWithoutMisses, head: sideWithoutMisses, screens: [], skipped: [] };
+  const picked = { screens: [{ id: "order_detail", evidence: "OrderRow.kt, hop 0" }], skipped: [] };
+  const report = renderRecall(result, picked, { changed: ["order_detail", "invoices"], missed: ["invoices"], recall: 0.5, smokeRecall: 1 });
+  assert.match(report, /Selection recall: 50%\. Smoke set recall: 100%\.\n\n\| Screen \| Selection would have picked it \|\n\| --- \| --- \|\n\| order_detail \| `OrderRow\.kt, hop 0` \|\n\| invoices \| \*\*missed\*\* \|\n$/);
 });
