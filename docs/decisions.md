@@ -641,3 +641,16 @@ zipped a side; locally 32 s and 18 s. `CODE_SIGNING_ALLOWED=NO` builds, but the 
 its Keychain and sign in fails. iOS counterpart of D27 and D29.
 Reverse if: the simulator stops accepting ad hoc signed apps, or macOS runners stop being free for
 public repos; then the iOS track is opt-in only.
+
+**D59. An app's iOS side lives in an `ios` block of `.github/twinrun.yml` holding its own app id,
+build (`command` and the zipped `app`), sign-in, screens, smoke and ignore; backend, caps and ai stay
+shared, since a KMP app's two sides send the same requests. `--udid` reads the iOS side; every iOS
+screen is captured, since the class graph reads only Kotlin and Java. The iOS flow taps the system's
+"Open in …?" dialog when it shows, and a selected identity is asserted on the element itself.** Item
+38 (2026-12-06, `docs/research/notes/ios.md` section 6): on iOS 26.5 the dogfood leaderboard probe
+gave a crop of the three podium avatars, labelled from Maestro's hierarchy, with 0 backend misses
+on either side, in 204s including both builds. iOS 26.5 raises the link dialog for `simctl openurl`
+too (iOS 27 did not, S12); its selected tab holds the label itself, where Android's holds it in a
+child. iOS counterpart of D9's config and D23's flow.
+Reverse if: Swift sources get a class graph (then iOS selection reads it as Android's does), or the
+app's two sides call different backends (then backend moves into the block).

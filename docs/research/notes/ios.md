@@ -164,3 +164,28 @@ own derived data path.
   runners are billed even there; at most five concurrent macOS jobs on Free
   ([billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)).
   The dogfood's own iOS job already runs on `macos-26`.
+
+## 6. `twinrun run` on iOS (item 38)
+
+Own simulator `twinrun-ios-26` (iPhone 17, iOS 26.5 23F77), 2026-12-06. `device ready --udid` read
+back every pinned value on the first run; no crash report from the simulator's services during
+the whole session (iOS 27's crashed while booted, section 1).
+- Dogfood base `478c111`, head a local probe commit taking the podium highlight off the leaderboard
+  avatars. `twinrun run --udid` built both (xcodegen, the Gradle prebuild with its daemon off,
+  `xcodebuild`, `ditto`), installed each clean, signed in, captured tickets by link and leaderboard
+  by flow: 204s end to end. Leaderboard changed (25,937 pixels), crop of the three avatars, labels
+  `DR`, `AM`, `DA`; tickets unchanged; 0 backend misses on either side.
+- Base `1aacc98` instead missed 7 leaderboard counts a side: #117 quoted the agent's email in the
+  `_assign` filter after `dashboard.har` was recorded. The HAR is stale for Android too.
+- iOS 26.5's software keyboard shows a ✓ where iOS 27 showed `done`, and a tap on the secret field
+  left focus on the key field. `pressKey: Enter` walks the form through the app's own `onSubmit`
+  chain (URL, key, secret, submit), so the sign-in flow taps no field after the URL.
+- `simctl openurl` raises "Open in “Helpdesk”?" on iOS 26.5. While it shows, Maestro's hierarchy
+  holds only the dialog; `tapOn: Open` with `below: "Open in .*"` hits its button (`childOf`
+  matched nothing).
+- The selected tab is one element with the label and `selected: true`; Android's
+  `containsDescendants` shape fails on iOS.
+- Maestro's hierarchy root has bounds `[0,0][0,0]`; the scale to pixels comes from the widest
+  element (402 points for 1206 pixels).
+- A reinstall between sides was enough for head's sign in; the simulator kept no credentials from
+  base.
