@@ -654,3 +654,13 @@ too (iOS 27 did not, S12); its selected tab holds the label itself, where Androi
 child. iOS counterpart of D9's config and D23's flow.
 Reverse if: Swift sources get a class graph (then iOS selection reads it as Android's does), or the
 app's two sides call different backends (then backend moves into the block).
+
+**D60. iOS crashes come from the crash reports the simulator leaves on the host
+(`~/Library/Logs/DiagnosticReports/*.ips`), kept when written after the side started, with the app's
+bundle id in the header and this simulator's udid in the process path; each is named by its
+exception, signal and the first faulting frame in the app's own bundle.** Item 39 (2026-12-06,
+`docs/research/notes/ios.md` section 7): a dogfood head that indexes past an empty array at launch
+came back inconclusive as `head: the app stopped: crash EXC_BREAKPOINT (SIGTRAP) at
+HelpdeskApp.init()`, 202s. The folder also holds the Mac's own reports and other simulators', hence
+both filters. iOS form of D45.
+Reverse if: `simctl` gains a per-device crash log, then it is read instead of the host's folder.

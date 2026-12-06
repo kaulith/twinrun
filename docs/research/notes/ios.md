@@ -189,3 +189,20 @@ the whole session (iOS 27's crashed while booted, section 1).
   element (402 points for 1206 pixels).
 - A reinstall between sides was enough for head's sign in; the simulator kept no credentials from
   base.
+
+## 7. Crashes by side (item 39)
+
+- A simulator app's crash report lands in the host's `~/Library/Logs/DiagnosticReports` as
+  `<App>-<time>.ips`: a JSON header line (`bundleID`, `platform` 7 for the simulator) and a JSON
+  body (`procPath` under `CoreSimulator/Devices/<udid>/`, `exception` type and signal, `asi` when
+  the runtime leaves a message, `faultingThread`, `threads`, `usedImages` with paths). Written
+  within the few seconds Maestro spends failing the next step.
+- Dogfood probe (local `e33e860` on `478c111`: `launchSteps[1]` on an empty array in
+  `HelpdeskApp.init()`): the faulting thread runs through `libswiftCore` first; the first frame
+  whose image sits inside `Helpdesk.app` is `HelpdeskApp.init()` in `Helpdesk.debug.dylib`. The
+  Swift message ("Index out of range") is not in the report (`asi` absent).
+- `twinrun run` gave `inconclusive: head: the app stopped: crash EXC_BREAKPOINT (SIGTRAP) at
+  HelpdeskApp.init(); sign in …: Element not found: Text matching regex: Use an API key instead`,
+  exit 2, 202s.
+- Apple system app crashes seen on iOS 26.5: `com.apple.family` twice right after the first boot
+  (SIGABRT, uncaught exception); none on the second boot.
