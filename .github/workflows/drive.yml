@@ -7,6 +7,10 @@ on:
         description: "Weekly recall: the build came from this run with every screen driven; write recall to the job summary instead of commenting"
         type: boolean
         default: false
+      ios:
+        description: "Drive the app's iOS side on a simulator, from the build workflow's iOS run"
+        type: boolean
+        default: false
     secrets:
       TWINRUN_SIGN_IN:
         description: "Test account for live mode, one MAESTRO_<NAME>=<value> per line"
@@ -19,7 +23,7 @@ permissions: {}
 
 jobs:
   drive:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.ios && 'macos-26' || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       actions: read
@@ -42,7 +46,7 @@ jobs:
         working-directory: twinrun
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: twinrun-build
+          name: twinrun-build${{ inputs.ios && '-ios' || '' }}
           path: ${{ runner.temp }}/builds
           run-id: ${{ github.event.workflow_run.id || github.run_id }}
           github-token: ${{ github.token }}
@@ -57,11 +61,11 @@ jobs:
         if: steps.plan.outputs.drive
         run: |
           curl -fsSL -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.11.0/maestro.zip
-          echo "5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a  $RUNNER_TEMP/maestro.zip" | sha256sum -c
+          echo "5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c
           unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - name: Install mitmproxy and make its CA
-        if: steps.plan.outputs.drive
+        if: steps.plan.outputs.drive && !inputs.ios
         run: |
           curl -fsSL -o "$RUNNER_TEMP/mitmproxy.tar.gz" https://downloads.mitmproxy.org/12.2.3/mitmproxy-12.2.3-linux-x86_64.tar.gz
           echo "2e95286b618fa6fd33e5e62a78c2e5112571d85f42ec2bac29b97ee242bdb5c5  $RUNNER_TEMP/mitmproxy.tar.gz" | sha256sum -c
@@ -70,8 +74,18 @@ jobs:
           echo "$RUNNER_TEMP/mitmproxy" >> "$GITHUB_PATH"
           touch "$RUNNER_TEMP/no.flows"
           "$RUNNER_TEMP/mitmproxy/mitmdump" -n -r "$RUNNER_TEMP/no.flows"
+      - name: Install mitmproxy on macOS and make its CA
+        if: steps.plan.outputs.drive && inputs.ios
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/mitmproxy.tar.gz" https://downloads.mitmproxy.org/12.2.3/mitmproxy-12.2.3-macos-arm64.tar.gz
+          echo "0a09ee3b82569e8985aff8186e4792618b8e5d0c766098db093d09a87d4b013a  $RUNNER_TEMP/mitmproxy.tar.gz" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/mitmproxy"
+          tar -xzf "$RUNNER_TEMP/mitmproxy.tar.gz" -C "$RUNNER_TEMP/mitmproxy"
+          echo "$RUNNER_TEMP/mitmproxy/mitmproxy.app/Contents/MacOS" >> "$GITHUB_PATH"
+          touch "$RUNNER_TEMP/no.flows"
+          "$RUNNER_TEMP/mitmproxy/mitmproxy.app/Contents/MacOS/mitmdump" -n -r "$RUNNER_TEMP/no.flows"
       - name: Enable KVM
-        if: steps.plan.outputs.drive
+        if: steps.plan.outputs.drive && !inputs.ios
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
@@ -88,7 +102,7 @@ jobs:
               *) echo "TWINRUN_SIGN_IN: line named $name, expected MAESTRO_<NAME>=<value>"; exit 1 ;;
             esac
           done
-      - if: steps.plan.outputs.drive
+      - if: steps.plan.outputs.drive && !inputs.ios
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
@@ -102,6 +116,14 @@ jobs:
         env:
           LIVE: ${{ github.event.workflow_run.head_repository.full_name == github.repository && secrets.TWINRUN_SIGN_IN != '' && '--live' || '' }}
           TWINRUN_AI_KEY: ${{ secrets.TWINRUN_AI_KEY }}
+      - name: Drive on an iOS simulator
+        if: steps.plan.outputs.drive && inputs.ios
+        working-directory: app
+        run: |
+          runtime=$(xcrun simctl list runtimes -j | node -e 'const { runtimes } = JSON.parse(require("fs").readFileSync(0)); console.log(runtimes.filter((r) => r.platform === "iOS" && r.isAvailable).at(-1).identifier)')
+          udid=$(xcrun simctl create twinrun com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          node ../twinrun/dist/cli.js drive --udid "$udid" --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || [ $? -eq 2 ]
       - if: inputs.recall && steps.plan.outputs.drive
         run: node ../twinrun/dist/cli.js recall --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || [ $? -eq 2 ]
         working-directory: app
@@ -109,7 +131,7 @@ jobs:
         run: echo "No app file changed this week, so recall is not measured." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: twinrun-drive
+          name: twinrun-drive${{ inputs.ios && '-ios' || '' }}
           path: ${{ runner.temp }}/out
           retention-days: 1
           if-no-files-found: error
@@ -119,6 +141,10 @@ jobs:
     if: ${{ !inputs.recall }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Android and iOS edit the same comment, one at a time
+    concurrency:
+      group: twinrun-comment-${{ github.repository }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
@@ -136,10 +162,11 @@ jobs:
         working-directory: twinrun
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: twinrun-drive
+          name: twinrun-drive${{ inputs.ios && '-ios' || '' }}
           path: ${{ runner.temp }}/out
-      - run: node twinrun/dist/cli.js comment --out "$RUNNER_TEMP/out" --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --head "$HEAD" || [ $? -eq 2 ]
+      - run: node twinrun/dist/cli.js comment --out "$RUNNER_TEMP/out" --repo "$GITHUB_REPOSITORY" --branch "$BRANCH" --head "$HEAD" $([ "$IOS" = true ] && echo --ios) || [ $? -eq 2 ]
         env:
           BRANCH: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
           HEAD: ${{ github.event.workflow_run.head_sha }}
           GITHUB_TOKEN: ${{ github.token }}
+          IOS: ${{ inputs.ios }}

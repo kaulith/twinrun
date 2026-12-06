@@ -7,12 +7,16 @@ on:
         description: "Weekly recall: base is the default branch as it was this long ago (git --before, e.g. '7 days ago'), head is its tip, every screen driven"
         type: string
         default: ""
+      ios:
+        description: "Build the app's iOS side (the ios block of .github/twinrun.yml) on a macOS runner"
+        type: boolean
+        default: false
 
 permissions: {}
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.ios && 'macos-26' || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -39,6 +43,7 @@ jobs:
       - run: npm ci && npm run build
         working-directory: twinrun
       - id: ai
+        if: ${{ !inputs.ios }}
         working-directory: app
         run: |
           node --input-type=module -e '
@@ -80,25 +85,38 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('app/**/*.gradle*', 'app/**/gradle-wrapper.properties', 'app/**/libs.versions.toml') }}
           restore-keys: gradle-${{ runner.os }}-
+      - if: inputs.ios
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - if: inputs.ios
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('app/**/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-
       - if: github.event_name == 'pull_request'
-        run: node ../twinrun/dist/cli.js build --base "$(git merge-base "$BASE" "$HEAD")" --head "$HEAD" --out "$RUNNER_TEMP/twinrun" $([ "$ALL" = true ] && echo --all)
+        run: node ../twinrun/dist/cli.js build --base "$(git merge-base "$BASE" "$HEAD")" --head "$HEAD" --out "$RUNNER_TEMP/twinrun" $([ "$ALL" = true ] && echo --all) $([ "$IOS" = true ] && echo --ios)
         working-directory: app
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           ALL: "${{ contains(github.event.pull_request.labels.*.name, 'twinrun: all') }}"
+          IOS: ${{ inputs.ios }}
       - if: inputs.since != ''
         run: |
           base=$(git rev-list -1 --before="$SINCE" HEAD)
           [ -n "$base" ] || { echo "since $SINCE: no commit that old on $(git rev-parse --abbrev-ref HEAD)"; exit 1; }
-          node ../twinrun/dist/cli.js build --base "$base" --head HEAD --out "$RUNNER_TEMP/twinrun" --all
+          node ../twinrun/dist/cli.js build --base "$base" --head HEAD --out "$RUNNER_TEMP/twinrun" --all $([ "$IOS" = true ] && echo --ios)
         working-directory: app
         env:
           SINCE: ${{ inputs.since }}
+          IOS: ${{ inputs.ios }}
       - if: github.event_name == 'pull_request' || inputs.since != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: twinrun-build
+          name: twinrun-build${{ inputs.ios && '-ios' || '' }}
           path: ${{ runner.temp }}/twinrun
           retention-days: 1
           if-no-files-found: error

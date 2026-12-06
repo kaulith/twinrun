@@ -1,3 +1,4 @@
+import type { Platform } from "./config.js";
 import { Inconclusive } from "./inconclusive.js";
 
 const assetsBranch = "twinrun-assets";
@@ -33,16 +34,15 @@ export class GitHub {
     return matching[0].number;
   }
 
-  async upsertComment(pr: number, body: string, existingOnly = false): Promise<string | undefined> {
-    const text = `${marker}\n${body}`;
+  async upsertComment(pr: number, platform: Platform, body: string, existingOnly = false): Promise<string | undefined> {
     for (let page = 1; ; page++) {
       const comments = (await this.api("GET", `issues/${pr}/comments?per_page=${pageSize}&page=${page}`)) as { id: number; body?: string; user: { type: string } | null }[];
       const sticky = comments.find((comment) => comment.user?.type === "Bot" && comment.body?.startsWith(marker));
-      if (sticky) return ((await this.api("PATCH", `issues/comments/${sticky.id}`, { body: text })) as { html_url: string }).html_url;
+      if (sticky) return ((await this.api("PATCH", `issues/comments/${sticky.id}`, { body: commentWith(sticky.body, platform, body) })) as { html_url: string }).html_url;
       if (comments.length < pageSize) break;
     }
     if (existingOnly) return undefined;
-    return ((await this.api("POST", `issues/${pr}/comments`, { body: text })) as { html_url: string }).html_url;
+    return ((await this.api("POST", `issues/${pr}/comments`, { body: commentWith(undefined, platform, body) })) as { html_url: string }).html_url;
   }
 
   private async api(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -65,4 +65,17 @@ export class GitHub {
     if (!response.ok) throw new Inconclusive(`GitHub ${method} ${path}: ${response.status}, expected 2xx: ${await response.text()}`);
     return response.json();
   }
+}
+
+const platforms: Platform[] = ["android", "ios"];
+
+// one sticky comment per pull request, a section per platform; a comment from before sections is Android's
+export function commentWith(existing: string | undefined, platform: Platform, report: string): string {
+  const sections = new Map<string, string>();
+  const rest = existing?.slice(marker.length).trim() ?? "";
+  const tagged = [...rest.matchAll(/<!-- twinrun:(\w+) -->\n([\s\S]*?)\n<!-- \/twinrun:\1 -->/g)];
+  if (tagged.length === 0 && rest) sections.set("android", rest);
+  for (const [, owner, text] of tagged) sections.set(owner, text);
+  sections.set(platform, report);
+  return [marker, ...platforms.filter((p) => sections.has(p)).map((p) => `<!-- twinrun:${p} -->\n${sections.get(p)}\n<!-- /twinrun:${p} -->`)].join("\n");
 }

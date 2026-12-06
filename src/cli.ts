@@ -44,7 +44,7 @@ const usage = `usage: twinrun --version
        twinrun init --module <dir>   (from the app repo root)
        twinrun record --serial <serial> --ca <pem> --commit <commit> --out <har> [--local-file <path>...]
                       (from the app repo root)
-       twinrun comment --out <dir> --repo <owner/name> --branch <owner:branch> --head <sha>
+       twinrun comment --out <dir> --repo <owner/name> --branch <owner:branch> --head <sha> [--ios]
                        (GITHUB_TOKEN in the environment)`;
 
   const secrets = Object.entries(process.env).flatMap(([name, value]) => (name.startsWith("MAESTRO_") && value ? [value] : []));
@@ -221,8 +221,9 @@ try {
     const pr = await github.pullRequestAt(branch, head);
     const crops = "screens" in result ? result.screens.flatMap((screen) => ("crop" in screen ? [screen.crop] : [])) : [];
     const urls = await github.uploadCrops(Object.fromEntries(crops.map((crop) => [crop, readFileSync(join(out, crop))])));
-    const body = fitComment(renderReport(result, (crop) => urls[crop]));
-    console.log(JSON.stringify({ comment: (await github.upsertComment(pr, body, "unaffected" in result)) ?? null }, null, 2));
+    const report = renderReport(result, (crop) => urls[crop]);
+    const body = fitComment(platform === "ios" ? report.replace(/^# twinrun\n/, "# twinrun on iOS\n") : report);
+    console.log(JSON.stringify({ comment: (await github.upsertComment(pr, platform, body, "unaffected" in result)) ?? null }, null, 2));
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, body);
   } else {
     throw new Error(usage);
