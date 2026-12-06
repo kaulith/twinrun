@@ -12,7 +12,7 @@ export type Screen = ReachableScreen | { id: string; identity: Identity; stateOf
 
 export interface Config {
   app: { id: string };
-  build: { command: string; apk: string; classes?: string[] };
+  build: { command: string; app: string; classes?: string[] };
   backend: { hosts: string[]; signInRequests: string[] } & ({ har?: string } | { spec: string });
   ignore: string[];
   signIn?: string;
@@ -24,10 +24,30 @@ export interface Config {
 
 export const localModelEndpoint = "http://127.0.0.1:11434/v1";
 
-export function parseConfig(source: string): Config {
-  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "smoke", "ai", "caps", "ignore"]);
+export type Platform = "android" | "ios";
+
+const iosFields = ["app", "build", "signIn", "screens", "smoke", "ignore"];
+
+export function parseConfig(source: string, platform: Platform = "android"): Config {
+  const root = mapping(parse(source), "", ["app", "build", "backend", "signIn", "screens", "smoke", "ai", "caps", "ignore", "ios"]);
+  const android = parseSide(root, "apk");
+  if (platform === "android") return android;
+  const ios = mapping(root.ios, "ios", iosFields);
+  // backend, caps and ai are shared and already read for Android, so what fails here is an ios field
+  let config: Config;
+  try {
+    config = parseSide({ ...root, ...Object.fromEntries(iosFields.map((field) => [field, ios[field]])) }, "app");
+  } catch (error) {
+    throw new Error(`ios.${(error as Error).message}`);
+  }
+  const goal = config.screens.findIndex((s) => "goal" in s);
+  if (goal >= 0) fail(`ios.screens[${goal}].goal`, "the agent explores on Android only");
+  return config;
+}
+
+function parseSide(root: Record<string, unknown>, appKey: "apk" | "app"): Config {
   const app = mapping(root.app, "app", ["id"]);
-  const build = mapping(root.build, "build", ["command", "apk", "classes"]);
+  const build = mapping(root.build, "build", ["command", appKey, ...(appKey === "apk" ? ["classes"] : [])]);
   const backend = mapping(root.backend, "backend", ["hosts", "har", "spec", "signInRequests"]);
   if (backend.har !== undefined && backend.spec !== undefined) fail("backend", "needs at most one of har and spec");
   const caps = mapping(root.caps ?? {}, "caps", ["screens", "agentSteps", "timeoutMinutes"]);
@@ -55,7 +75,7 @@ export function parseConfig(source: string): Config {
     app: { id: nonEmpty(app.id, "app.id") },
     build: {
       command: nonEmpty(build.command, "build.command"),
-      apk: nonEmpty(build.apk, "build.apk"),
+      app: nonEmpty(build[appKey], `build.${appKey}`),
       ...(build.classes === undefined ? {} : { classes: list(build.classes, "build.classes").map((path, i) => nonEmpty(path, `build.classes[${i}]`)) }),
     },
     backend: {

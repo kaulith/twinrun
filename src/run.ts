@@ -1,21 +1,23 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countModels, readBuilds, type Commits } from "./build.js";
+import { countModels, readBuilds, sideApp, type Commits } from "./build.js";
 import { compare } from "./compare.js";
-import type { Config, ReachableScreen } from "./config.js";
-import { Emulator, type Crash } from "./device.js";
+import type { Config, Platform, ReachableScreen } from "./config.js";
+import { Emulator, type Crash, type Device } from "./device.js";
 import { Driver } from "./driver.js";
 import type { Explorer } from "./explore.js";
 import { regionLabels } from "./hierarchy.js";
 import { Inconclusive } from "./inconclusive.js";
 import { Mock, type Backend, type Miss } from "./mock.js";
 import { parseSelection, type Selection } from "./selection.js";
+import { Simulator } from "./simulator.js";
 import { reasonLimit, renderReport, type BackendMode, type ComparedRun, type RunResult, type ScreenResult, type Side } from "./report.js";
 
 export interface DriveOptions {
   config: Config;
-  serial: string;
+  platform: Platform;
+  device: string;
   ca: string;
   builds: string;
   out: string;
@@ -25,7 +27,7 @@ export interface DriveOptions {
 }
 
 export async function drive(options: DriveOptions): Promise<ComparedRun> {
-  const commits = await readBuilds(options.builds);
+  const commits = await readBuilds(options.builds, options.config.build);
   const selection = parseSelection(await readFile(join(options.builds, "selection.json"), "utf8"), options.config);
   const save = async (result: RunResult) => {
     await mkdir(options.out, { recursive: true });
@@ -45,18 +47,19 @@ export async function drive(options: DriveOptions): Promise<ComparedRun> {
   }
 }
 
-async function compareSides({ config: configured, serial, ca, builds, out, live, secrets, explorer }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
+async function compareSides({ config: configured, platform, device: id, ca, builds, out, live, secrets, explorer }: DriveOptions, commits: Commits, selection: Selection): Promise<ComparedRun> {
   const config = { ...configured, screens: selection.screens.map(({ id }) => configured.screens.find((screen) => screen.id === id)!) };
-  const device = new Emulator(serial);
+  const simulator = platform === "ios" ? new Simulator(id) : undefined;
+  const device: Device = simulator ?? new Emulator(id);
   const fingerprint = await device.ready(ca);
-  const driver = new Driver(serial, config.app.id);
+  const driver = new Driver(id, config.app.id, simulator);
   const crashes = async () => (await device.crashes(config.app.id)).map((crash) => ({ ...crash, summary: redact(crash.summary, secrets) }));
   const frozen = new Map<string, ReachableScreen>();
   const capture = async (mock: Mock, side: "base" | "head", dir: string) => {
     const screenshots: Shot[] = [];
     try {
       await device.clearCrashes();
-      await device.installClean(config.app.id, join(builds, `${side}.apk`));
+      await device.installClean(config.app.id, join(builds, sideApp(config.build, side)));
       if (config.signIn) await driver.signIn(config.signIn);
       await mkdir(dir, { recursive: true });
       for (const screen of config.screens) {

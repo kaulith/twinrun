@@ -11,6 +11,12 @@ export type Fingerprint = Record<string, string>;
 export interface Device {
   ready(ca: string): Promise<Fingerprint>;
   check(expected: Fingerprint): Promise<Fingerprint>;
+  useProxy(port: number): Promise<void>;
+  clearProxy(): Promise<void>;
+  installClean(appId: string, app: string): Promise<void>;
+  clearCrashes(): Promise<void>;
+  crashes(appId: string): Promise<Crash[]>;
+  hierarchy(): Promise<string>;
 }
 
 const pinned: Fingerprint = {
@@ -105,14 +111,18 @@ export class Emulator implements Device {
     return fingerprint;
   }
 
-  async useProxy(address: string): Promise<void> {
-    await this.shell(`settings put global http_proxy ${address}`);
-    const proxy = await this.shell("settings get global http_proxy");
-    if (proxy !== address) throw new Inconclusive(`http_proxy ${proxy}, expected ${address}`);
+  useProxy(port: number): Promise<void> {
+    return this.setProxy(`10.0.2.2:${port}`);
   }
 
   clearProxy(): Promise<void> {
-    return this.useProxy(":0");
+    return this.setProxy(":0");
+  }
+
+  private async setProxy(address: string): Promise<void> {
+    await this.shell(`settings put global http_proxy ${address}`);
+    const proxy = await this.shell("settings get global http_proxy");
+    if (proxy !== address) throw new Inconclusive(`http_proxy ${proxy}, expected ${address}`);
   }
 
   async hierarchy(): Promise<string> {

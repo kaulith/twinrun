@@ -10,7 +10,7 @@ import { Adjudicator } from "./adjudicate.js";
 import { Analyzer } from "./analyzer.js";
 import { Builder, type Commits } from "./build.js";
 import { compare } from "./compare.js";
-import { parseConfig, type Config } from "./config.js";
+import { parseConfig, type Config, type Platform } from "./config.js";
 import { Emulator, type Device } from "./device.js";
 import { Driver } from "./driver.js";
 import { Explorer, maestroMcp } from "./explore.js";
@@ -37,9 +37,9 @@ const usage = `usage: twinrun --version
        twinrun select --base <commit> --head <commit> [--all]   (from the app repo root, head built)
        twinrun recall --builds <dir> --out <dir>   (after build --all and drive)
        twinrun classify --base <commit> --head <commit>   (from the app repo root)
-       twinrun build --base <commit> --head <commit> --out <dir> [--local-file <path>...] [--all]   (from the app repo root)
-       twinrun drive --serial <serial> --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
-       twinrun run --serial <serial> --ca <pem> --base <commit> --head <commit> --out <dir>
+       twinrun build --base <commit> --head <commit> --out <dir> [--local-file <path>...] [--all] [--ios]   (from the app repo root)
+       twinrun drive (--serial <serial> | --udid <udid>) --ca <pem> --builds <dir> --out <dir> [--live]   (from the app repo root)
+       twinrun run (--serial <serial> | --udid <udid>) --ca <pem> --base <commit> --head <commit> --out <dir>
                    [--local-file <path>...] [--live] [--all]   (from the app repo root)
        twinrun init --module <dir>   (from the app repo root)
        twinrun record --serial <serial> --ca <pem> --commit <commit> --out <har> [--local-file <path>...]
@@ -70,6 +70,7 @@ try {
       all: { type: "boolean" },
       module: { type: "string" },
       commit: { type: "string" },
+      ios: { type: "boolean" },
     },
     allowPositionals: true,
   });
@@ -81,10 +82,11 @@ try {
       throw new Error(`--local-file ${file}: expected a file inside this checkout`);
     }
   }
-  const device = (): Device => {
-    if (serial && udid) throw new Error("--serial and --udid: expected one of them");
-    return udid ? new Simulator(udid) : new Emulator(serial!);
-  };
+  if (serial && udid) throw new Error("--serial and --udid: expected one of them");
+  const platform: Platform = udid || values.ios ? "ios" : "android";
+  const deviceId = (serial ?? udid)!;
+  const device = (): Device => (udid ? new Simulator(udid) : new Emulator(deviceId));
+  const readConfig = () => parseConfig(readFileSync(".github/twinrun.yml", "utf8"), platform);
   const adjudicator = (config: Config) => config.ai && new Adjudicator(config.ai.endpoint, config.ai.model, process.env.TWINRUN_AI_KEY);
   const explorer = (config: Config, serial: string) =>
     config.ai && new Explorer(config.app.id, config.ai.endpoint, config.ai.model, process.env.TWINRUN_AI_KEY, config.caps.agentSteps, () => maestroMcp(serial));
@@ -92,7 +94,7 @@ try {
     const builder = new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes);
     const files = classify(await builder.changedFiles(commits), config.ignore);
     if (files.every((file) => file.kind === "ignored")) return false;
-    await builder.apks(commits, dir, async (worktree) => {
+    await builder.apps(commits, dir, async (worktree) => {
       const selection = await selectScreens(worktree, files, config, new Analyzer(java), (path) => builder.diff(commits, path), all, adjudicator(config));
       writeFileSync(join(dir, "selection.json"), JSON.stringify(selection, null, 2));
       if (all) {
@@ -166,18 +168,18 @@ try {
       writeFileSync(join(out, "result.json"), JSON.stringify({ base: { commit: commits.base }, head: { commit: commits.head }, unaffected: true }, null, 2));
     }
     console.log(JSON.stringify(commits, null, 2));
-  } else if (command === "drive" && serial && ca && builds && out) {
+  } else if (command === "drive" && deviceId && ca && builds && out) {
     new X509Certificate(readFileSync(ca));
     const config = readConfig();
-    console.log(JSON.stringify(await drive({ config, serial, ca, builds, out, live, secrets, explorer: explorer(config, serial) }), null, 2));
-  } else if (command === "run" && serial && ca && base && head && out) {
+    console.log(JSON.stringify(await drive({ config, platform, device: deviceId, ca, builds, out, live, secrets, explorer: explorer(config, deviceId) }), null, 2));
+  } else if (command === "run" && deviceId && ca && base && head && out) {
     new X509Certificate(readFileSync(ca));
     const config = readConfig();
     const commits = { base: commit("--base", base), head: commit("--head", head) };
     const scratch = mkdtempSync(join(tmpdir(), "twinrun-run-"));
     try {
       if (!(await buildSides(config, commits, scratch))) throw new Error(`--base ${base} --head ${head}: every changed file is ignored, so no screen is affected`);
-      console.log(JSON.stringify(await drive({ config, serial, ca, builds: scratch, out, live, secrets, explorer: explorer(config, serial) }), null, 2));
+      console.log(JSON.stringify(await drive({ config, platform, device: deviceId, ca, builds: scratch, out, live, secrets, explorer: explorer(config, deviceId) }), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
     }
@@ -202,7 +204,7 @@ try {
     const sha = commit("--commit", recorded);
     const scratch = mkdtempSync(join(tmpdir(), "twinrun-record-build-"));
     try {
-      await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).apk(sha, join(scratch, "app.apk"));
+      await new Builder(process.cwd(), config.build, localFiles, config.caps.timeoutMinutes).app(sha, join(scratch, "app.apk"));
       console.log(JSON.stringify(await record(config, serial, ca, join(scratch, "app.apk"), out, secrets, explorer(config, serial)), null, 2));
     } finally {
       rmSync(scratch, { recursive: true });
@@ -239,6 +241,3 @@ function commit(flag: string, revision: string): string {
   }
 }
 
-function readConfig(): Config {
-  return parseConfig(readFileSync(".github/twinrun.yml", "utf8"));
-}

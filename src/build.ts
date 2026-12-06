@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { promisify } from "node:util";
 import type { Config } from "./config.js";
 import { Inconclusive } from "./inconclusive.js";
@@ -13,8 +13,12 @@ export interface Commits {
   head: string;
 }
 
-const apkLimit = 512 * 2 ** 20;
-const sizeLimits = { "base.apk": apkLimit, "head.apk": apkLimit, "commits.json": 4096, "selection.json": 2 ** 20, "models.json": 16 * 2 ** 20 };
+const appLimit = 512 * 2 ** 20;
+const sizeLimits = { "commits.json": 4096, "selection.json": 2 ** 20, "models.json": 16 * 2 ** 20 };
+
+export function sideApp(build: Config["build"], side: "base" | "head"): string {
+  return `${side}${extname(build.app)}`;
+}
 
 export class Builder {
   constructor(
@@ -24,10 +28,10 @@ export class Builder {
     private readonly timeoutMinutes: number,
   ) {}
 
-  async apks(commits: Commits, dir: string, inspectHead: (worktree: string) => Promise<void>): Promise<void> {
+  async apps(commits: Commits, dir: string, inspectHead: (worktree: string) => Promise<void>): Promise<void> {
     await mkdir(dir, { recursive: true });
-    await this.apk(commits.base, join(dir, "base.apk"));
-    await this.apk(commits.head, join(dir, "head.apk"), inspectHead);
+    await this.app(commits.base, join(dir, sideApp(this.build, "base")));
+    await this.app(commits.head, join(dir, sideApp(this.build, "head")), inspectHead);
     await writeFile(join(dir, "commits.json"), JSON.stringify(commits, null, 2));
   }
 
@@ -39,7 +43,7 @@ export class Builder {
     return this.git("diff", commits.base, commits.head, "--", path);
   }
 
-  async apk(commit: string, destination: string, inspect?: (worktree: string) => Promise<void>): Promise<void> {
+  async app(commit: string, destination: string, inspect?: (worktree: string) => Promise<void>): Promise<void> {
     const worktree = await mkdtemp(join(tmpdir(), "twinrun-build-"));
     await this.git("worktree", "add", "--detach", worktree, commit);
     try {
@@ -52,9 +56,9 @@ export class Builder {
       const sh = spawn("sh", ["-c", this.build.command], { cwd: worktree, stdio: ["ignore", 2, 2], timeout: this.timeoutMinutes * 60_000 });
       const [code, signal] = (await once(sh, "exit")) as [number | null, NodeJS.Signals | null];
       if (code !== 0) throw new Inconclusive(`build at ${commit}: exit ${code ?? signal}, expected 0`);
-      const apk = join(worktree, this.build.apk);
-      if (!existsSync(apk)) throw new Error(`build.apk ${this.build.apk}: not found after the build at ${commit}`);
-      await copyFile(apk, destination);
+      const app = join(worktree, this.build.app);
+      if (!existsSync(app)) throw new Error(`${this.build.app}: not found after the build at ${commit}`);
+      await copyFile(app, destination);
       await inspect?.(worktree);
     } finally {
       await this.git("worktree", "remove", "--force", worktree);
@@ -79,8 +83,9 @@ export async function countModels(path: string): Promise<number> {
   return models.length;
 }
 
-export async function readBuilds(dir: string): Promise<Commits> {
-  for (const [name, limit] of Object.entries(sizeLimits)) {
+export async function readBuilds(dir: string, build: Config["build"]): Promise<Commits> {
+  const apps = Object.fromEntries((["base", "head"] as const).map((side) => [sideApp(build, side), appLimit]));
+  for (const [name, limit] of Object.entries({ ...apps, ...sizeLimits })) {
     const stats = await lstat(join(dir, name)).catch(() => undefined);
     if (!stats?.isFile() || stats.size > limit) throw new Error(`${join(dir, name)}: expected a file of at most ${limit} bytes`);
   }

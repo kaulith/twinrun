@@ -17,8 +17,8 @@ test("a local file the commit lacks reaches the build in the commit's worktree",
   git("commit", "--quiet", "-m", "app");
   writeFileSync(join(repo, "local.properties"), "sdk.dir=/opt/android-sdk\n");
   const apk = join(repo, "app-debug.apk");
-  const builder = new Builder(repo, { command: "cp local.properties app-debug.apk", apk: "app-debug.apk" }, ["local.properties"], 1);
-  await builder.apk(git("rev-parse", "HEAD"), apk);
+  const builder = new Builder(repo, { command: "cp local.properties app-debug.apk", app: "app-debug.apk" }, ["local.properties"], 1);
+  await builder.app(git("rev-parse", "HEAD"), apk);
   assert.equal(readFileSync(apk, "utf8"), "sdk.dir=/opt/android-sdk\n");
 });
 
@@ -30,7 +30,7 @@ test("builds whose commits.json holds a short SHA fail", async (t) => {
   writeFileSync(join(builds, "selection.json"), "");
   writeFileSync(join(builds, "models.json"), "[]");
   writeFileSync(join(builds, "commits.json"), JSON.stringify({ base: "35dcf92", head: "e2163f9d0b1c4a5e6f708192a3b4c5d6e7f80912" }));
-  await assert.rejects(readBuilds(builds), { message: `${join(builds, "commits.json")}: expected {"base": <sha>, "head": <sha>}, each 40 hex digits` });
+  await assert.rejects(readBuilds(builds, { command: "", app: "app-debug.apk" }), { message: `${join(builds, "commits.json")}: expected {"base": <sha>, "head": <sha>}, each 40 hex digits` });
 });
 
 test("models whose entry has no body fail", async (t) => {
