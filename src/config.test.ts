@@ -51,3 +51,12 @@ test("a screen reached by a goal needs an ai endpoint, not the free model in the
     message: "screens[2].goal: needs ai.endpoint, a model that explores toward it; the free model in the job cannot (S9)",
   });
 });
+
+test("the ios block replaces the app, its build and screens, and shares the backend", () => {
+  const ios = "ios:\n  app:\n    id: io.github.kaulith.helpdeskanalytics\n  build:\n    command: xcodebuild\n    app: build/twinrun-ios.zip\n  screens:\n    - id: tickets\n      deepLink: helpdesk://tickets\n      identity:\n        text: Tickets\n";
+  const config = parseConfig(`${dogfood}${ios}`, "ios");
+  assert.deepEqual(config.build, { command: "xcodebuild", app: "build/twinrun-ios.zip" });
+  assert.deepEqual(config.screens.map((s) => s.id), ["tickets"]);
+  assert.equal(config.signIn, undefined);
+  assert.deepEqual(config.backend.hosts, ["dev.localhost"]);
+});
