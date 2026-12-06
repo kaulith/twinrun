@@ -55,7 +55,7 @@ export interface Crash {
   summary: string;
 }
 
-const summaryLimit = 300;
+export const summaryLimit = 300;
 
 const demoReceivers = ["clock", "battery", "network", "notifications"];
 

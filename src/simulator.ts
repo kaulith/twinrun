@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
 import { X509Certificate } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { demoClock, matchFingerprint, type Crash, type Device, type Fingerprint } from "./device.js";
+import { demoClock, matchFingerprint, summaryLimit, type Crash, type Device, type Fingerprint } from "./device.js";
 import type { Launcher } from "./driver.js";
 import { Inconclusive } from "./inconclusive.js";
 
@@ -25,7 +25,10 @@ const trustStore = join("private", "var", "protected", "trustd", "private", "Tru
 
 const proxySource = fileURLToPath(new URL("../addons/ios-proxy.c", import.meta.url));
 
+const crashReports = join(homedir(), "Library", "Logs", "DiagnosticReports");
+
 export class Simulator implements Device, Launcher {
+  private crashesSince = 0;
   private proxy?: string;
   private proxyLibrary?: string;
 
@@ -92,10 +95,21 @@ export class Simulator implements Device, Launcher {
     }
   }
 
-  async clearCrashes(): Promise<void> {}
+  async clearCrashes(): Promise<void> {
+    this.crashesSince = Date.now();
+  }
 
-  async crashes(): Promise<Crash[]> {
-    return [];
+  // the simulator's crash reports land on the host, among the Mac's own and other simulators'
+  async crashes(appId: string): Promise<Crash[]> {
+    const names = (await readdir(crashReports).catch(() => [])).filter((name) => name.endsWith(".ips"));
+    const crashes: Crash[] = [];
+    for (const name of names) {
+      const path = join(crashReports, name);
+      if ((await stat(path)).mtimeMs < this.crashesSince) continue;
+      const crash = parseCrashReport(await readFile(path, "utf8"), appId, this.udid);
+      if (crash) crashes.push(crash);
+    }
+    return crashes;
   }
 
   async hierarchy(): Promise<string> {
@@ -158,6 +172,29 @@ export function statusBar(listing: string): Fingerprint {
     wifiBars: /WiFi Bars: (\d+)/.exec(listing)?.[1] ?? "",
     batteryLevel: /Battery Level: (\d+)/.exec(listing)?.[1] ?? "",
   };
+}
+
+interface CrashReport {
+  procPath?: string;
+  exception?: { type?: string; signal?: string };
+  asi?: Record<string, string[]>;
+  faultingThread?: number;
+  threads?: { frames?: { imageIndex: number; symbol?: string; sourceFile?: string; sourceLine?: number }[] }[];
+  usedImages?: { path?: string }[];
+}
+
+export function parseCrashReport(report: string, appId: string, udid: string): Crash | undefined {
+  const newline = report.indexOf("\n");
+  const header = JSON.parse(report.slice(0, newline)) as { bundleID?: string };
+  if (header.bundleID !== appId) return undefined;
+  const body = JSON.parse(report.slice(newline + 1)) as CrashReport;
+  if (!body.procPath?.includes(`/Devices/${udid}/`)) return undefined;
+  const frames = body.threads?.[body.faultingThread ?? 0]?.frames ?? [];
+  const own = frames.find((frame) => body.usedImages?.[frame.imageIndex]?.path?.includes(".app/"));
+  const at = own ? ` at ${own.symbol ?? "?"}${own.sourceFile ? ` (${own.sourceFile}:${own.sourceLine})` : ""}` : "";
+  const message = Object.values(body.asi ?? {}).flat()[0];
+  const summary = `${body.exception?.type} (${body.exception?.signal})${message ? `: ${message}` : ""}${at}`;
+  return { kind: "crash", summary: summary.slice(0, summaryLimit) };
 }
 
 interface Element {
