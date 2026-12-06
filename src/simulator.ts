@@ -89,7 +89,7 @@ export class Simulator implements Device, Launcher {
       const bundle = (await readdir(unpacked)).find((name) => name.endsWith(".app"));
       if (!bundle) throw new Inconclusive(`${app}: no .app inside`);
       await this.simctl(["uninstall", this.udid, appId]);
-      await this.simctl(["install", this.udid, join(unpacked, bundle)]);
+      await this.simctl(["install", this.udid, join(unpacked, bundle)], 300_000);
       // install returns before the app is registered on a slow machine
       await until(`${appId} to be installed`, async () => Boolean(await this.simctl(["get_app_container", this.udid, appId])), 120);
     } finally {
