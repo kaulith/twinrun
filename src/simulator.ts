@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { demoClock, matchFingerprint, summaryLimit, type Crash, type Device, type Fingerprint } from "./device.js";
 import type { Launcher } from "./driver.js";
 import { Inconclusive } from "./inconclusive.js";
+import { until } from "./until.js";
 
 const pinned: Fingerprint = {
   clock: demoClock,
@@ -89,7 +90,8 @@ export class Simulator implements Device, Launcher {
       if (!bundle) throw new Inconclusive(`${app}: no .app inside`);
       await this.simctl(["uninstall", this.udid, appId]);
       await this.simctl(["install", this.udid, join(unpacked, bundle)]);
-      await this.simctl(["get_app_container", this.udid, appId]);
+      // install returns before the app is registered on a slow machine
+      await until(`${appId} to be installed`, async () => Boolean(await this.simctl(["get_app_container", this.udid, appId])), 120);
     } finally {
       await rm(unpacked, { recursive: true });
     }
