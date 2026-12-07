@@ -206,3 +206,27 @@ the whole session (iOS 27's crashed while booted, section 1).
   exit 2, 202s.
 - Apple system app crashes seen on iOS 26.5: `com.apple.family` twice right after the first boot
   (SIGABRT, uncaught exception); none on the second boot.
+
+## 8. CI on a macOS runner (item 40)
+
+- The reusable `build.yml` and `drive.yml` take `ios: true`: `macos-26`, artifacts
+  `twinrun-build-ios` and `twinrun-drive-ios`. The drive creates an iPhone 17 simulator on the
+  newest iOS runtime, boots it once for both sides, and keeps `inconclusive.png` from it on exit 2.
+  mitmproxy comes from its Python package; the app bundle's `mitmdump` hangs before listening.
+- The PR gets one sticky comment with a section per platform; Android's and iOS's publish jobs
+  each replace only their own.
+- Runner speed varies up to 1.7 times between runs. Seconds per phase, fast and slow: setup 67 /
+  91, create 4 / 59, boot 70 / 140, ready 51 / 63, base install 25 / 43, sign in 178 / 305, a
+  screen 50 to 204. Most of a screen is Maestro starting its XCTest runner, about 7s on a Mac. D61
+  sets the job limit at 35 minutes.
+- What broke on the runner and held on a Mac, each fixed by waiting for state rather than for
+  time: iOS's "Open in" dialog for a deep link came late (the driver taps until the screen shows);
+  "Save Password?" came after the flow's wait and covered the dashboard; the tap on "Use an API key
+  instead" was taken before the app answered; the long press left the cursor inside the URL with
+  no menu (the flow opens the edit menu with a second tap and selects all); the first character
+  went to the previous field after Enter; the leaderboard's rows took over 30s; `simctl ui` took
+  over a minute just after boot (every `simctl` call gets 300s).
+- Not usable: booting while the tools install (it slowed both) and caching mitmproxy's venv (a
+  `workflow_run` drive's token cannot save a cache).
+- Proof: dogfood probe #130 (podium avatars), drive run 47818474885: leaderboard changed, 17412
+  pixels, labels `DI` and `DE`, the same as on a Mac; tickets unchanged; 20 minutes.

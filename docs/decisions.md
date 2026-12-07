@@ -676,3 +676,11 @@ mitmproxy's venv were tried and reverted: the boot slowed the installs beside it
 `workflow_run` drive cannot save a cache. macOS minutes are free on a public repo; a private one
 pays up to 35 a PR at macOS rates.
 Reverse if: one Maestro run a side, or a faster runner, keeps the slowest measured iOS job under 20 minutes.
+
+**D62. iOS runs in CI as its own build and drive jobs on `macos-26`, one simulator a job booted
+once for both sides, reporting into its own section of the one sticky comment Android writes to.**
+Item 40 (2026-12-07, `docs/research/notes/ios.md` section 8): dogfood probe #130 drove base and head
+on the runner (run 47818474885) and the comment's iOS section showed the leaderboard change with
+the same 17412 pixels and labels as on a Mac, beside Android's "no screens affected". A flow on the
+runner has to wait for what it needs to see, not for time: six waits that held on a Mac failed there.
+Reverse if: a hosted iOS device service drives both sides cheaper than a macOS runner.
