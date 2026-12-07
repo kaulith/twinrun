@@ -36,7 +36,7 @@ export class Simulator implements Device, Launcher {
   constructor(private readonly udid: string) {}
 
   async ready(ca: string): Promise<Fingerprint> {
-    await this.simctl(["bootstatus", this.udid], 300_000);
+    await this.simctl(["bootstatus", this.udid]);
     // the override is an instant the simulator shows in its time zone, which is the host's
     const noon = new Date();
     noon.setHours(Number(demoClock.slice(0, 2)), Number(demoClock.slice(3)), 0, 0);
@@ -89,7 +89,7 @@ export class Simulator implements Device, Launcher {
       const bundle = (await readdir(unpacked)).find((name) => name.endsWith(".app"));
       if (!bundle) throw new Inconclusive(`${app}: no .app inside`);
       await this.simctl(["uninstall", this.udid, appId]);
-      await this.simctl(["install", this.udid, join(unpacked, bundle)], 300_000);
+      await this.simctl(["install", this.udid, join(unpacked, bundle)]);
       // install returns before the app is registered on a slow machine
       await until(`${appId} to be installed`, async () => Boolean(await this.simctl(["get_app_container", this.udid, appId])), 120);
     } finally {
@@ -166,8 +166,9 @@ export class Simulator implements Device, Launcher {
     return this.simctl(["spawn", this.udid, "defaults", ...args]);
   }
 
-  private simctl(args: string[], timeout?: number): Promise<string> {
-    return run("xcrun", ["simctl", ...args], timeout);
+  // a runner just after boot took over a minute to answer a settings change; the install needed the same
+  private simctl(args: string[]): Promise<string> {
+    return run("xcrun", ["simctl", ...args], 300_000);
   }
 }
 
