@@ -57,17 +57,6 @@ jobs:
           else
             echo "drive=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Start an iOS simulator
-        id: simulator
-        if: steps.plan.outputs.drive && inputs.ios
-        # it boots while the tools below install, which takes about as long
-        run: |
-          runtime=$(xcrun simctl list runtimes -j | node -e 'const { runtimes } = JSON.parse(require("fs").readFileSync(0)); console.log(runtimes.filter((r) => r.platform === "iOS" && r.isAvailable).at(-1).identifier)')
-          udid=$(xcrun simctl create twinrun com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")
-          xcrun simctl boot "$udid"
-          echo "$(date +%T) booting $udid on $runtime"
-          echo "UDID=$udid" >> "$GITHUB_ENV"
-          echo "python=$(python3 -c 'import platform; print(platform.python_version())')" >> "$GITHUB_OUTPUT"
       - name: Install Maestro
         if: steps.plan.outputs.drive
         run: |
@@ -85,25 +74,15 @@ jobs:
           echo "$RUNNER_TEMP/mitmproxy" >> "$GITHUB_PATH"
           touch "$RUNNER_TEMP/no.flows"
           "$RUNNER_TEMP/mitmproxy/mitmdump" -n -r "$RUNNER_TEMP/no.flows"
-      - id: mitmproxy
-        if: steps.plan.outputs.drive && inputs.ios
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/mitmproxy
-          key: mitmproxy-12.2.3-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.simulator.outputs.python }}
       - name: Install mitmproxy on macOS and make its CA
         if: steps.plan.outputs.drive && inputs.ios
         # the app bundle's mitmdump hung before listening, on the runner and on a Mac; the Python package listens
         run: |
-          if [ "$CACHED" != true ]; then
-            python3 -m venv ~/mitmproxy
-            ~/mitmproxy/bin/pip install --quiet mitmproxy==12.2.3
-          fi
-          echo ~/mitmproxy/bin >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/mitmproxy"
+          "$RUNNER_TEMP/mitmproxy/bin/pip" install --quiet mitmproxy==12.2.3
+          echo "$RUNNER_TEMP/mitmproxy/bin" >> "$GITHUB_PATH"
           touch "$RUNNER_TEMP/no.flows"
-          ~/mitmproxy/bin/mitmdump -n -r "$RUNNER_TEMP/no.flows"
-        env:
-          CACHED: ${{ steps.mitmproxy.outputs.cache-hit }}
+          "$RUNNER_TEMP/mitmproxy/bin/mitmdump" -n -r "$RUNNER_TEMP/no.flows"
       - name: Enable KVM
         if: steps.plan.outputs.drive && !inputs.ios
         run: |
@@ -140,11 +119,14 @@ jobs:
         if: steps.plan.outputs.drive && inputs.ios
         working-directory: app
         run: |
-          xcrun simctl bootstatus "$UDID" > /dev/null
+          runtime=$(xcrun simctl list runtimes -j | node -e 'const { runtimes } = JSON.parse(require("fs").readFileSync(0)); console.log(runtimes.filter((r) => r.platform === "iOS" && r.isAvailable).at(-1).identifier)')
+          udid=$(xcrun simctl create twinrun com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")
+          echo "$(date +%T) created $udid on $runtime"
+          xcrun simctl bootstatus "$udid" -b > /dev/null
           echo "$(date +%T) booted"
-          node ../twinrun/dist/cli.js drive --udid "$UDID" --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || {
+          node ../twinrun/dist/cli.js drive --udid "$udid" --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || {
             code=$?
-            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/out/inconclusive.png" || true
+            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/out/inconclusive.png" || true
             [ $code -eq 2 ]
           }
       - if: inputs.recall && steps.plan.outputs.drive
