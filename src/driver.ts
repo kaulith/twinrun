@@ -68,7 +68,8 @@ export function screenFlow(appId: string, screen: ReachableScreen): string {
 
 export function launchedScreenFlow(appId: string, screen: ReachableScreen): string {
   // iOS may ask before opening a link in the app; the button is matched below that question, not the app's own "Open"
-  const linkDialog = { tapOn: { text: "Open", below: "Open in .*", optional: true } };
+  // a slow runner can raise it after an optional tap's short look, so the tap repeats until the screen shows
+  const linkDialog = { repeat: { while: { notVisible: screen.identity }, times: 5, commands: [{ tapOn: { text: "Open", below: "Open in .*", optional: true } }] } };
   const way = "flow" in screen ? [{ runFlow: resolve(screen.flow) }] : [linkDialog];
-  return `${stringify({ appId })}---\n${stringify([...way, { assertVisible: screen.identity }, { takeScreenshot: screen.id }])}`;
+  return `${stringify({ appId })}---\n${stringify([...way, { assertVisible: screen.identity }, { takeScreenshot: screen.id }], { aliasDuplicateObjects: false })}`;
 }
