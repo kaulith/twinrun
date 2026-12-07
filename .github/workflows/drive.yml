@@ -24,7 +24,7 @@ permissions: {}
 jobs:
   drive:
     runs-on: ${{ inputs.ios && 'macos-26' || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ inputs.ios && 35 || 20 }}
     permissions:
       actions: read
       contents: read
