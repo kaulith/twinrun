@@ -51,16 +51,22 @@ async function compareSides({ config: configured, platform, device: id, ca, buil
   const config = { ...configured, screens: selection.screens.map(({ id }) => configured.screens.find((screen) => screen.id === id)!) };
   const simulator = platform === "ios" ? new Simulator(id) : undefined;
   const device: Device = simulator ?? new Emulator(id);
+  const started = Date.now();
+  const progress = (step: string) => console.error(`twinrun ${Math.round((Date.now() - started) / 1000)}s: ${step}`);
   const fingerprint = await device.ready(ca);
+  progress("device ready");
   const driver = new Driver(id, config.app.id, simulator);
   const crashes = async () => (await device.crashes(config.app.id)).map((crash) => ({ ...crash, summary: redact(crash.summary, secrets) }));
   const frozen = new Map<string, ReachableScreen>();
   const capture = async (mock: Mock, side: "base" | "head", dir: string) => {
     const screenshots: Shot[] = [];
+    progress(`${side} mock up`);
     try {
       await device.clearCrashes();
       await device.installClean(config.app.id, join(builds, sideApp(config.build, side)));
+      progress(`${side} installed`);
       if (config.signIn) await driver.signIn(config.signIn);
+      progress(`${side} signed in`);
       await mkdir(dir, { recursive: true });
       for (const screen of config.screens) {
         if (!("goal" in screen)) {
@@ -78,7 +84,9 @@ async function compareSides({ config: configured, platform, device: id, ca, buil
           screenshots.push(shot);
           if (typeof shot !== "string") continue;
         }
+        progress(`${side} ${screen.id} captured`);
         await writeFile(join(dir, `${screen.id}.xml`), await device.hierarchy());
+        progress(`${side} ${screen.id} hierarchy read`);
       }
     } catch (error) {
       await mock.stop();
@@ -91,6 +99,7 @@ async function compareSides({ config: configured, platform, device: id, ca, buil
     const traffic = await mock.stop();
     const stopped = await crashes();
     await device.check(fingerprint);
+    progress(`${side} done`);
     return { screenshots, ...traffic, crashes: stopped };
   };
   const scratch = await mkdtemp(join(tmpdir(), "twinrun-recording-"));

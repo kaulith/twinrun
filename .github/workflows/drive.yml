@@ -121,7 +121,9 @@ jobs:
         run: |
           runtime=$(xcrun simctl list runtimes -j | node -e 'const { runtimes } = JSON.parse(require("fs").readFileSync(0)); console.log(runtimes.filter((r) => r.platform === "iOS" && r.isAvailable).at(-1).identifier)')
           udid=$(xcrun simctl create twinrun com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime")
+          echo "$(date +%T) created $udid on $runtime"
           xcrun simctl bootstatus "$udid" -b > /dev/null
+          echo "$(date +%T) booted"
           node ../twinrun/dist/cli.js drive --udid "$udid" --ca ~/.mitmproxy/mitmproxy-ca-cert.pem --builds "$RUNNER_TEMP/builds" --out "$RUNNER_TEMP/out" || {
             code=$?
             xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/out/inconclusive.png" || true
