@@ -85,7 +85,7 @@ async function compareSides({ config: configured, platform, device: id, ca, buil
           if (typeof shot !== "string") continue;
         }
         progress(`${side} ${screen.id} captured`);
-        await writeFile(join(dir, `${screen.id}.xml`), await device.hierarchy());
+        await writeFile(join(dir, `${screen.id}.xml`), await device.hierarchy(join(dir, `${screen.id}.png`)));
         progress(`${side} ${screen.id} hierarchy read`);
       }
     } catch (error) {

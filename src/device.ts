@@ -16,7 +16,7 @@ export interface Device {
   installClean(appId: string, app: string): Promise<void>;
   clearCrashes(): Promise<void>;
   crashes(appId: string): Promise<Crash[]>;
-  hierarchy(): Promise<string>;
+  hierarchy(screenshot: string): Promise<string>;
 }
 
 const pinned: Fingerprint = {

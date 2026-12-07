@@ -114,9 +114,12 @@ export class Simulator implements Device, Launcher {
     return crashes;
   }
 
-  async hierarchy(): Promise<string> {
-    const output = await run("maestro", ["--device", this.udid, "hierarchy"], 120_000);
-    return hierarchyXml(output.slice(output.indexOf("{")), Number((await this.screen()).split("x")[0]));
+  // the capture flow left Maestro's hierarchy beside its screenshot
+  async hierarchy(screenshot: string): Promise<string> {
+    const json = screenshot.replace(/\.png$/, ".json");
+    const hierarchy = await readFile(json, "utf8");
+    await rm(json);
+    return hierarchyXml(hierarchy, Number((await this.screen()).split("x")[0]));
   }
 
   private async trust(ca: string): Promise<void> {

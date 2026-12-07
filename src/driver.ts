@@ -41,6 +41,12 @@ export class Driver {
       if (!taken) throw new Inconclusive(`screen ${screen.id}: no screenshot in Maestro's output`);
       const screenshot = join(dir, `${screen.id}.png`);
       await copyFile(join(scratch, taken), screenshot);
+      if (this.launcher) {
+        // steps are numbered, and the last one to warn is the flow's final step
+        const hierarchy = (await readdir(scratch, { recursive: true })).filter((path) => path.includes("screen-hierarchy") && path.endsWith(".json")).sort().at(-1);
+        if (!hierarchy) throw new Inconclusive(`screen ${screen.id}: no hierarchy in Maestro's output`);
+        await copyFile(join(scratch, hierarchy), screenshot.replace(/\.png$/, ".json"));
+      }
       return screenshot;
     } finally {
       await rm(scratch, { recursive: true });
@@ -71,5 +77,7 @@ export function launchedScreenFlow(appId: string, screen: ReachableScreen): stri
   // a slow runner can raise it after an optional tap's short look, so the tap repeats until the screen shows
   const linkDialog = { repeat: { while: { notVisible: screen.identity }, times: 5, commands: [{ tapOn: { text: "Open", below: "Open in .*", optional: true } }] } };
   const way = "flow" in screen ? [{ runFlow: resolve(screen.flow) }] : [linkDialog];
-  return `${stringify({ appId })}---\n${stringify([...way, { assertVisible: screen.identity }, { takeScreenshot: screen.id }], { aliasDuplicateObjects: false })}`;
+  // Maestro writes the hierarchy only for a step that warns, and a second Maestro run to read it costs a minute on a runner
+  const hierarchy = { assertTrue: { condition: "${false}", optional: true } };
+  return `${stringify({ appId })}---\n${stringify([...way, { assertVisible: screen.identity }, { takeScreenshot: screen.id }, hierarchy], { aliasDuplicateObjects: false })}`;
 }
