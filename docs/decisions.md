@@ -664,3 +664,15 @@ came back inconclusive as `head: the app stopped: crash EXC_BREAKPOINT (SIGTRAP)
 HelpdeskApp.init()`, 202s. The folder also holds the Mac's own reports and other simulators', hence
 both filters. iOS form of D45.
 Reverse if: `simctl` gains a per-device crash log, then it is read instead of the host's folder.
+
+**D61. The iOS drive job's limit is 35 minutes; Android's stays at D12's 20.** Item 40
+(2026-12-07, the user's call): per-phase times on `macos-26` vary up to 1.7 times between runs
+(base side 450s on run 47745646529, 767s on 47749955753), and most of what is left is Maestro's
+start-up, a minute or more a run on the runner against 7s on a Mac. A job projects to about 15
+minutes on a fast runner and 31 on a slow one; 35 fits every run measured. Cuts made first: the
+deep link's Open dialog tapped until its screen shows, and each screen's hierarchy read from its
+capture flow instead of a second Maestro run (about 50s a screen). Booting during setup and caching
+mitmproxy's venv were tried and reverted: the boot slowed the installs beside it, and a
+`workflow_run` drive cannot save a cache. macOS minutes are free on a public repo; a private one
+pays up to 35 a PR at macOS rates.
+Reverse if: one Maestro run a side, or a faster runner, keeps the slowest measured iOS job under 20 minutes.
